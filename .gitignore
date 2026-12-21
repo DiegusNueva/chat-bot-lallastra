@@ -1,0 +1,72 @@
+
+HELP.md
+
+# Maven
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+# Spring Boot - configuraciones locales y secretos
+.env
+.env.*
+!.env.example
+
+application-local.properties
+application-local.yml
+application-dev-local.properties
+application-dev-local.yml
+
+# API Keys, tokens y credenciales
+*.pem
+*.key
+*.p12
+*.jks
+credentials.json
+secrets.yml
+secrets.yaml
+
+# Logs
+*.log
+logs/
+
+# Archivos temporales
+*.tmp
+*.bak
+*.swp
+.DS_Store
+Thumbs.db
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea/
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+### Node.js (si utilizas frontend)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+dist/
