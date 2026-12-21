@@ -1,2 +1,75 @@
-# chat-bot-lallastra
-AI customer service agent &amp; API for Hotel Rural La Llastra &amp; Apartamentos La Llastra de Garaña. Spring Boot + Angular, Hexagonal Architecture &amp; SOLID, Spring AI, MCP (Mister Plan &amp; Booking), RAG. Built via Spec-Driven Development (Spec-Kit) &amp; Kubernetes.
+# La Llastra AI Guest Assistant
+
+An AI-powered customer service agent and API for **Hotel Rural La Llastra** and **Apartamentos La Llastra de Garaña**. The project aims to help guests get reliable answers, find relevant accommodation information, and interact with booking services through a conversational interface.
+
+> **Project status:** Early development. The repository currently contains a minimal Spring Boot application. The Angular client, AI features, integrations, and Kubernetes deployment are planned and are not yet implemented.
+
+## What it will do
+
+- Answer guest questions about the hotel and apartments using information from a curated knowledge base.
+- Ground responses in that content with retrieval-augmented generation (RAG), helping keep answers relevant and factual.
+- Connect to booking services, including Mister Plan and Booking, through MCP (Model Context Protocol) integrations.
+- Expose backend capabilities through an API and a web chat experience.
+
+## Architecture and technology
+
+- **Backend:** Java 25 and Spring Boot, with Spring AI for AI capabilities.
+- **Frontend:** Angular (planned).
+- **Architecture:** Hexagonal Architecture to keep domain logic independent of frameworks and external systems, applying SOLID principles.
+- **AI and knowledge:** RAG over accommodation information, with model and retrieval integrations managed by the backend.
+- **External services:** MCP-based integrations for Mister Plan and Booking (planned).
+- **Deployment:** Kubernetes (planned).
+- **Development process:** Spec-Driven Development using Spec-Kit.
+
+The backend is being structured so that web/API, AI, persistence, and external-service adapters can evolve without coupling the core domain to any one provider.
+
+## Repository layout
+
+```text
+.
+├── .specify/       # Spec-Kit templates, scripts, and workflow configuration
+├── src/
+│   ├── main/       # Spring Boot application and configuration
+│   └── test/       # Backend tests
+├── pom.xml         # Maven project configuration
+└── README.md
+```
+
+## Getting started
+
+### Prerequisites
+
+- Java 25
+- No separate Maven installation is needed; the project includes the Maven Wrapper.
+
+### Run the backend
+
+On Windows:
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+On macOS or Linux:
+
+```bash
+./mvnw spring-boot:run
+```
+
+The application currently starts as a minimal Spring Boot service; guest-facing endpoints and chat functionality are not yet available.
+
+### Run tests
+
+```powershell
+.\mvnw.cmd test
+```
+
+Use `./mvnw test` on macOS or Linux.
+
+## Spec-Driven Development
+
+Feature work follows a specification-first workflow: define the user need, clarify requirements, create a technical plan and task list, then implement and validate the work. Spec-Kit configuration and templates are in `.specify/`, with project skills in `.github/skills/`.
+
+## Project goals
+
+Build a maintainable, testable assistant that provides useful guest support while keeping answers grounded in trusted accommodation information. External booking systems and AI providers should remain behind clear boundaries, so they can be changed without rewriting the domain.
