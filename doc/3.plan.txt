@@ -1,0 +1,12 @@
+Java 25 y Spring Boot en su versión estable más reciente, con Maven Wrapper (./mvnw) como define la constitución.
+Usa Spring AI para el modelo LLM, RAG sobre las webs y cliente MCP (streamable-HTTP) para conectar con Mister Plan y Booking.
+Aplica Arquitectura Hexagonal con SOLID: paquetes domain (Java puro, entidades, objetos de valor y puertos), application (casos de uso, orquestación y DTOs) e infrastructure, separando inbound (REST/MVC) y outbound (clientes MCP, RAG/vector store y persistencia).
+Aplica MVC solo en el adaptador de entrada REST: controladores delgados, validación con Jakarta Bean Validation, errores con RFC 7807 ProblemDetail y manejo global con @RestControllerAdvice.
+Expón una API REST versionada en /api/v1/chat que reciba mensaje, sessionId y alojamiento opcional, y devuelva respuesta, fuentes utilizadas e indicador de respuesta fundamentada o fallback. Prepara CORS para el futuro cliente Angular.
+Implementa enrutamiento de intenciones en la capa de aplicación: información estática (precios, ubicación, servicios, normas) vía RAG sobre las dos webs; disponibilidad en tiempo real vía MCP de Mister Plan como fuente de verdad (con Booking como complemento), dejando claro que la disponibilidad es informativa y sujeta a confirmación.
+Gestiona contexto conversacional por sessionId con retención configurable (por defecto 30 días), sin almacenar secretos ni datos personales innecesarios.
+Define fallback de contacto configurable por variables de entorno (CONTACT_PHONE, WHATSAPP_NUMBER, CONTACT_EMAIL) con prioridad teléfono, luego WhatsApp y luego email, sin hardcodear datos en código ni prompts.
+Incluye guardrails frente a prompt injection, timeouts y degradación controlada en llamadas a LLM/MCP/RAG, y prohibición de exponer stack traces o instrucciones internas.
+Configura Spring Boot Actuator para health, liveness y readiness, y deja la aplicación lista para Docker multi-stage (usuario no root) y Kubernetes (ConfigMap/Secret y variables de entorno).
+Usa inyección por constructor, records para DTOs y comandos, y tests con JUnit 5, AssertJ, Mockito y ArchUnit para verificar las fronteras hexagonales.
+Las integraciones MCP son solo de lectura: no se crean, modifican ni cancelan reservas desde la API.
