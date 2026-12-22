@@ -174,7 +174,10 @@ pgvector is required by the application. Keep all integration flags disabled unl
 intentionally configured test services. No API credentials are required for `mvnw verify`;
 that suite uses mocks and fixtures.
 
-Start a local PostgreSQL/pgvector instance and configure the required environment variables.
+Start a local PostgreSQL/pgvector instance separately and configure the required environment
+variables. Starting the Spring Boot application does not start the database container; once
+the database is reachable, the Flyway starter applies the `src/main/resources/db/migration`
+scripts during application startup.
 For GitHub CI, run the Maven Wrapper with no provider credentials, external services, or
 network access from the tests. For production, select the `prod` profile, supply
 `OPENAI_API_KEY` and any enabled integration/database credentials using GitHub Environment
