@@ -15,31 +15,51 @@ Represents one guest conversation and its retained context.
 | `accommodation` | AccommodationId, optional | `HOTEL_RURAL` or `APARTAMENTOS`; current relevant selection |
 | `arrivalDate` | LocalDate, optional | Must precede departure date |
 | `departureDate` | LocalDate, optional | Must follow arrival date |
-| `guestCount` | Positive integer, optional | Required before availability lookup |
+| `adults` | Positive integer, optional | Required before availability lookup |
+| `childrenAges` | List of non-negative integers, optional | Retained only when relevant to the selected source |
 | `language` | LanguageCode | Spanish or English for v1 |
 | `createdAt` | Instant | Set on first event |
 | `lastActivityAt` | Instant | Updated on each accepted turn |
-| `expiresAt` | Instant | Default `lastActivityAt + 30 days`; retention is configurable |
+| `expiresAt` | Instant | `lastActivityAt + 30 days`; fixed sliding-retention period, refreshed on each activity |
 
 Session state is scoped by `sessionId`. Explicit changes of accommodation, dates, party size,
 or topic replace or invalidate incompatible context instead of silently reusing it. The
-append-only history and session metadata are persisted in the Spring AI JDBC session store.
-Expired sessions and their associated events are deleted automatically.
+minimal session context is persisted through the outbound JDBC adapter, not an append-only
+message/event store. A session is unavailable when inactivity exceeds 30 days, even if its row
+has not yet been removed by the scheduled purge. Reusing an expired `sessionId` starts with
+empty context. The scheduled job deletes expired session state and associated audit metadata
+at least daily.
 
 ### GuestMessage
 
-One user or assistant message in a session event log.
+An in-memory user or assistant message used while processing a request. Message bodies are not
+persisted as conversation history.
 
 | Field | Type | Rules |
 |---|---|---|
 | `messageId` | UUID | Unique event identifier |
 | `sessionId` | UUID | References exactly one conversation |
 | `role` | MessageRole | `USER` or `ASSISTANT`; internal/tool events are not exposed as guest messages |
-| `content` | String | Non-blank; bounded by request limits; sensitive input is not deliberately retained |
-| `createdAt` | Instant | Event timestamp |
+| `content` | String | Non-blank; bounded by request limits; not written to session persistence or logs |
+| `createdAt` | Instant | Request-processing timestamp; not retained as a message event |
 
-Tool execution payloads may be needed inside the session event log for correct turn replay,
-but credentials and unrelated personal data must not be stored.
+Sensitive input must be rejected or redacted before any persisted context update. Credentials,
+API keys, payment data, identity-document data, and unrelated personal data must not be stored.
+
+### SessionAuditRecord
+
+Minimum traceability metadata associated with a session, retained only when needed to audit
+source use and fallback behavior.
+
+| Field | Type | Rules |
+|---|---|---|
+| `sessionId` | UUID | Opaque reference to the conversation session |
+| `sourceId` | String | Stable source/provider category only; no request payload or credential |
+| `outcome` | String | Grounded/fallback or integration outcome category |
+| `createdAt` | Instant | Audit event timestamp; expires with session state |
+
+Audit records must not include message bodies, MCP/Booking payloads, secrets, API keys, or
+unnecessary personal data.
 
 ### Accommodation
 
@@ -79,14 +99,16 @@ An immutable request to the read-only operational port.
 
 | Field | Type | Rules |
 |---|---|---|
-| `accommodationId` | AccommodationId | Required |
-| `arrivalDate` | LocalDate | Required |
-| `departureDate` | LocalDate | Required and later than arrival |
-| `guestCount` | Positive integer | Required |
-| `guestAges` | List of positive integers, optional | Requested only if a configured MCP tool requires it |
+| `accommodationType` | AccommodationId | Required; `hotel-rural` or `apartamentos` |
+| `checkIn` | LocalDate | Required |
+| `checkOut` | LocalDate | Required and later than check-in |
+| `adults` | Positive integer | Required |
+| `childrenAges` | List of non-negative integers, optional | Requested only when the discovered capability requires it |
 
 The application collects missing fields conversationally and does not call an MCP adapter
-until the required fields are present.
+until the required fields are present. MCP tool schemas are discovered dynamically with
+`tools/list`; provider-specific schema is not stored in the domain or hardcoded in application
+logic.
 
 ### AvailabilityResult
 
@@ -94,18 +116,20 @@ Normalized read-only result returned from an operational source.
 
 | Field | Type | Rules |
 |---|---|---|
-| `source` | SourceType | `MISTER_PLAN` or `BOOKING` |
+| `source` | SourceType | `MISTER_PLAN`, `BOOKING_OFFICIAL`, or `BOOKING_APIFY` |
 | `available` | Boolean/unknown | Unknown is not rendered as confirmed availability |
 | `units` | List of AvailableUnit | Optional; only returned when supplied by source |
 | `checkedAt` | Instant | Timestamp of source result |
 | `confirmationRequired` | Boolean | True unless the source contract explicitly provides a confirmed result |
 
-Mister Plan is authoritative when operational results conflict with Booking. Booking can
-provide complementary information; it cannot overwrite a contradictory Mister Plan result.
+Mister Plan is authoritative when operational results conflict with either Booking provider.
+Official Booking is the primary Booking integration; Apify is optional and complementary. A
+Booking result cannot overwrite a contradictory Mister Plan result.
 
 ### SourceAttribution and GuestReply
 
-`SourceAttribution` records a source category (`WEB`, `MISTER_PLAN`, `BOOKING`, or `FALLBACK`),
+`SourceAttribution` records a source category (`WEB`, `MISTER_PLAN`, `BOOKING_OFFICIAL`,
+`BOOKING_APIFY`, or `FALLBACK`),
 optional guest-safe label/reference, and internal outcome. `GuestReply` combines localized
 text, source attributions, `grounded`, and `fallback` flags. Internal logs may record source,
 outcome, duration, and correlation ID, but not message text, session ID, personal data, or
@@ -130,7 +154,9 @@ credentials.
 - Accommodation must be one of the two supported values when provided.
 - Dates must parse in ISO `YYYY-MM-DD`; departure must be after arrival and dates must not be
   in the past for a new availability lookup.
-- Guest count must be positive and within a configurable operational maximum.
+- `adults` must be positive and within a configurable operational maximum; supplied
+  `childrenAges` values must be valid non-negative ages.
 - User-supplied values cannot select a web URL or MCP tool name.
-- Only read-only MCP tools are allowed. A failed, timed-out, empty, or ambiguous source result
+- Only dynamically discovered read-only MCP availability capabilities or the read-only Apify
+  adapter may be called. A failed, timed-out, empty, incompatible, or ambiguous source result
   cannot be translated into confirmed availability.

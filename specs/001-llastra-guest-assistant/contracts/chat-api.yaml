@@ -90,6 +90,7 @@ components:
         - sources
         - grounded
         - fallback
+        - privacyNotice
       properties:
         answer:
           type: string
@@ -109,6 +110,29 @@ components:
         confirmationRequired:
           type: boolean
           description: True when availability is informative and still subject to confirmation.
+        privacyNotice:
+          $ref: "#/components/schemas/PrivacyNotice"
+    PrivacyNotice:
+      type: object
+      additionalProperties: false
+      required:
+        - text
+        - version
+        - url
+      description: Backend-supplied retention notice; the client displays it without altering its policy meaning.
+      properties:
+        text:
+          type: string
+          minLength: 1
+          description: Configured bilingual FR-024 retention and expired-session reset notice.
+        version:
+          type: string
+          minLength: 1
+          description: Configured notice version.
+        url:
+          type: string
+          format: uri
+          description: Configured public URL for the full privacy notice.
     SourceAttribution:
       type: object
       additionalProperties: false

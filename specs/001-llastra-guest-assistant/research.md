@@ -33,61 +33,79 @@
   database; rejected to avoid extra services for the initial two-property knowledge base.
   Storing retrieved answers in the domain was rejected because RAG belongs in an outbound
   adapter.
-- **Implementation constraint**: The exact official page URLs and crawl cadence are
-  configuration inputs to verify before ingestion is enabled. No public/admin crawl endpoint
-  is introduced.
+- **Implementation constraint**: Configure the hotel and apartment source URLs through
+  `HOTEL_WEBSITE_URL` and `APARTMENTS_WEBSITE_URL`; optional sitemap inputs are
+  `HOTEL_SITEMAP_URL` and `APARTMENTS_SITEMAP_URL`. Keep actual URLs out of committed
+  documentation/config examples and do not introduce a public/admin crawl endpoint.
 - **Sources**:
   - https://docs.spring.io/spring-ai/reference/rag/index.html
   - https://docs.spring.io/spring-ai/reference/integrations/vector-stores/pgvector.html
 
 ### Conversation persistence and retention
 
-- **Decision**: Use Spring AI Session API with its JDBC session repository backed by the same
-  PostgreSQL instance. Give each conversation an opaque UUID session identifier. Set an
-  expiry 30 days after activity by default, expose the retention period as configuration,
-  and purge expired sessions and their cascading events.
-- **Rationale**: The Session API stores an append-only, turn-aware event log and offers JDBC
-  storage. Its documentation distinguishes durable conversation history from an in-memory
-  prompt window. PostgreSQL keeps session storage and vector search operationally simple.
-- **Alternatives considered**: In-memory history; rejected because it is lost on restart and
-  cannot be shared across service instances. Separate conversation database; rejected as
-  unnecessary for the defined scope.
+- **Decision**: Use a JDBC adapter backed by the existing PostgreSQL instance to store only
+  the minimal conversation context and source-attribution audit data. Set fixed sliding
+  expiration to 30 days from `lastActivityAt`; refresh on each interaction, reject expired
+  context even before cleanup, and run a daily purge for sessions inactive for more than
+  30 days. Reusing an expired session ID starts with empty context.
+- **Rationale**: A shared PostgreSQL store survives restarts and works across service
+  instances while meeting the data-minimization requirement and keeping the privacy notice
+  consistent with the retention behavior.
+- **Alternatives considered**: Spring AI's append-only session event store; rejected because
+  persisting full user/assistant messages exceeds the minimum context and audit data required.
+  In-memory history; rejected because it is lost on restart and cannot be shared across service
+  instances. Separate conversation database; rejected as unnecessary for the defined scope.
 - **Sources**:
   - https://docs.spring.io/spring-ai/reference/memory/session/index.html
   - https://docs.spring.io/spring-ai/reference/integrations/stores/session-jdbc.html
 
 ### MCP transport and read-only access
 
-- **Decision**: Use Spring AI's Streamable-HTTP MCP client starter, configure named Mister
-  Plan and Booking connections from environment-backed properties, apply request timeouts,
-  and expose only an allowlist of lookup tools through the outbound port. Mister Plan wins
-  conflicts; log a privacy-safe discrepancy event and do not confuse the guest.
+- **Decision**: Use Spring AI's Streamable-HTTP MCP client starter. Configure Mister Plan
+  through `MISTERPLAN_MCP_URL`, `MISTERPLAN_MCP_TOKEN`, and `MISTERPLAN_MCP_ENABLED`, with
+  local/test disabled when the token is absent. Use the official Booking MCP server as the
+  principal Booking integration via `BOOKING_MCP_URL`, `BOOKING_API_KEY`, and
+  `BOOKING_AFFILIATE_ID`; select `OFFICIAL`, `APIFY`, or `BOTH` through `BOOKING_PROVIDER`.
+  Implement Apify as an independent optional read-only adapter using its own token, actor ID,
+  enable flag, and optional base URL. Discover MCP tools dynamically with `tools/list` and map
+  only compatible read-only availability capabilities to the outbound port; do not hardcode
+  tool names or vendor schemas. Apply the 2-second connect, 5-second read, and 20-second total
+  chat deadlines to all MCP/Apify calls. Mister Plan wins operational conflicts; log a
+  privacy-safe discrepancy event and do not confuse the guest.
 - **Rationale**: Spring AI documents Streamable-HTTP as supported and deprecates SSE. Its MCP
   client documentation recommends the WebFlux transport implementation for production
   Streamable-HTTP connections. The framework warns that a shared MCP protocol session is
   not a per-user boundary; system-level service credentials and no guest-specific MCP
   session state are therefore assumed.
 - **Alternatives considered**: SSE, rejected as deprecated; STDIO, rejected because the
-  servers are remote integrations; exposing all discovered tools, rejected because the
-  integration must be read-only.
-- **Integration prerequisite**: Confirm vendor endpoints, authentication method, tool names,
-  argument schemas, and server session semantics before enabling production connections.
+  servers are remote integrations; statically defining vendor tool schemas, rejected because
+  the implementation must discover and map the runtime capability safely.
+- **Integration prerequisite**: Verify the configured endpoints, authentication scopes,
+  discovered tool schemas, read-only capability, and server session semantics before enabling
+  production connections. On missing credentials, disabled routes, unavailable/incompatible
+  schemas, or timeouts, use the configured contact fallback.
 - **Sources**:
   - https://docs.spring.io/spring-ai/reference/mcp/client/index.html
   - https://docs.spring.io/spring-ai/reference/mcp/client/transports.html
 
 ### LLM and embeddings provider boundary
 
-- **Decision**: Use Spring AI `ChatModel` and `EmbeddingModel` interfaces only behind
-  infrastructure adapters; keep the concrete provider and model identifiers in deployment
-  configuration and secrets in environment/Kubernetes Secrets. Do not let provider types
-  cross into domain/application code.
-- **Rationale**: The feature request specifies Spring AI but does not select a model
-  provider. Preserving the provider boundary avoids an unsupported vendor assumption and
-  keeps provider choice replaceable. A provider and its data-processing terms must be chosen
-  before production deployment.
-- **Alternatives considered**: Hard-code a provider in the application/domain; rejected due
-  to coupling and the absence of an approved provider in the specification.
+- **Decision**: Include the Spring AI OpenAI and Ollama model starters. Use Ollama by default
+  for the local profile (`llama3.1` chat, `nomic-embed-text` embeddings) and OpenAI by default
+  for production (`gpt-4o-mini` chat, `text-embedding-3-small` embeddings). Allow chat and
+  embedding provider selection independently through `AI_CHAT_PROVIDER` and
+  `AI_EMBEDDING_PROVIDER`, with URLs, model names, and API credentials from environment-backed
+  configuration. Keep domain/application dependent only on Java outbound ports such as
+  `ChatModelPort` and `KnowledgeEmbeddingPort`; confine Spring AI and vendor APIs to
+  infrastructure adapters.
+- **Rationale**: Ollama provides a no-API-key local development path, while OpenAI is the
+  selected production/cloud option. Explicit ports preserve the hexagonal boundary and
+  allow either provider to be replaced without changing core behavior. Mocked adapter tests
+  verify configuration without real keys or network access.
+- **Alternatives considered**: Leave the provider unspecified, rejected because it blocks
+  reproducible setup; couple the domain/application to vendor APIs, rejected because it
+  violates the architecture boundary. Provider starters are included together and selected
+  explicitly in infrastructure configuration rather than relying on ambiguous auto-wiring.
 - **Sources**:
   - https://docs.spring.io/spring-ai/reference/get-started/project-setup.html
   - https://docs.spring.io/spring-ai/reference/integrations/models/index.html
@@ -109,13 +127,16 @@
 
 ## Resolved Planning Assumptions
 
-- No availability throughput or latency SLA is specified. Use configurable bounded timeouts,
-  with MCP's documented 20-second default as the initial value; measure end-to-end response
-  latency in validation rather than claiming an unsupported SLA.
-- Official website URLs, provider endpoints, MCP endpoints/tool schemas, and credentials are
-  deployment inputs, not committed values. Missing values disable the corresponding external
-  adapter and produce a controlled fallback.
+- No throughput SLA is specified. Use the specified environment-configurable limits: 2-second
+  connect for all external adapters; 15-second LLM, 3-second RAG, and 5-second MCP read
+  timeouts; and a 20-second total chat-use-case deadline. Cancel calls when their applicable
+  deadline expires and test adapter-specific fallbacks for both Ollama and OpenAI; do not
+  treat 20 seconds as an MCP timeout.
+- Website URLs, MCP/Apify endpoints, credentials, affiliate identifiers, and actor identifiers
+  are supplied through environment-backed configuration; do not commit runtime endpoints or
+  secrets. Missing credentials disable or prevent enabling the corresponding adapter and
+  produce a controlled fallback.
 - A chat session ID is a high-entropy UUID generated by the client and sent in the request
   body; do not log it or treat it as an authentication mechanism.
-- The LLM provider decision is intentionally kept outside the core and remains a
-  pre-production operational choice, not a blocking domain/API design decision.
+- Provider defaults and overrides are defined in the local/production profiles; real
+  credentials remain deployment inputs and must never be committed.
