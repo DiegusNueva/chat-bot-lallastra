@@ -8,6 +8,15 @@
 
 **Input**: User description: "Construir un asistente conversacional con IA y API backend para atender dudas de clientes de Hotel Rural La Llastra y Apartamentos La Llastra de Garaña, combinando información de sus páginas web con datos de disponibilidad de Mister Plan y Booking mediante MCP."
 
+## Clarifications
+
+### Session 2026-12-22
+
+- Q: ¿Debemos persistir el historial conversacional en la primera versión o mantenerlo solo en memoria durante la sesión? → A: Persistir 30 días.
+- Q: Si Mister Plan y Booking devuelven información diferente sobre disponibilidad o precio, ¿cómo debemos priorizarla? → A: Mister Plan prevalece como fuente operativa; las discrepancias se registran internamente sin mostrarlas al huésped como una contradicción confusa.
+- Q: ¿Qué canal debe ofrecer el asistente como alternativa principal cuando no pueda confirmar una información o disponibilidad? → A: Primero llamada al 680716243, luego WhatsApp al 680716243 y, por último, correo electrónico.
+- Q: ¿Qué dirección de correo electrónico debe ofrecer el asistente como tercera alternativa de contacto? → A: hotel_lallastra@hotmail.com, que se inyectará mediante variable de entorno.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Consultar información y recibir una respuesta fundamentada (Priority: P1)
@@ -115,6 +124,10 @@ del prompt y datos sensibles ficticios.
   ofrecer reformular la pregunta o contactar directamente.
 - Cuando Mister Plan falla pero existe información complementaria de Booking, el sistema debe indicar
   qué fuente respondió y qué dato no pudo confirmarse.
+- Cuando Mister Plan y Booking difieren, el sistema debe responder con Mister Plan y registrar la
+  discrepancia internamente sin exponer una contradicción confusa al huésped.
+- Cuando no pueda confirmarse una consulta, el sistema debe ofrecer primero el teléfono 680716243,
+  después WhatsApp al mismo número y, por último, hotel_lallastra@hotmail.com.
 - Cuando una integración responde con datos ambiguos o incompletos, el sistema debe presentarlos como
   no confirmados y no completar los datos por suposición.
 - Cuando una petición supera los límites aceptados de tamaño o contiene entrada inválida, el sistema
@@ -141,6 +154,9 @@ del prompt y datos sensibles ficticios.
 - **FR-008**: El sistema MUST consultar Mister Plan como fuente operativa principal para disponibilidad
   cuando se proporcione una consulta completa.
 - **FR-009**: El sistema MUST usar Booking como fuente complementaria o informativa cuando corresponda.
+- **FR-009a**: Cuando Mister Plan y Booking proporcionen datos operativos incompatibles, el sistema MUST
+  responder según Mister Plan y MUST registrar la discrepancia internamente sin presentarla al huésped
+  como una contradicción confusa.
 - **FR-010**: Para consultar disponibilidad, el sistema MUST reunir fecha de entrada, fecha de salida,
   tipo de alojamiento y número de huéspedes; las edades MUST solicitarse si son relevantes para la
   fuente.
@@ -150,6 +166,10 @@ del prompt y datos sensibles ficticios.
   disponible cuando la fuente la proporcione y naturaleza informativa sujetada a confirmación.
 - **FR-013**: Ante fallo, timeout o respuesta de error de una fuente operativa, el sistema MUST no
   inventar disponibilidad y MUST ofrecer contacto directo o reintento.
+- **FR-013a**: Ante falta de confirmación, el sistema MUST ofrecer primero llamada telefónica al
+  680716243, después WhatsApp al mismo número y por último hotel_lallastra@hotmail.com.
+  El correo MUST inyectarse mediante una variable de entorno y MUST NOT almacenarse como secreto
+  o credencial en el código fuente.
 - **FR-014**: El sistema MUST combinar datos de RAG y fuentes operativas en consultas mixtas y identificar
   por separado el origen de cada dato.
 - **FR-015**: El sistema MUST usar una regla de enrutamiento basada en intención sin depender de respuestas
@@ -167,8 +187,10 @@ del prompt y datos sensibles ficticios.
 - **FR-022**: Las integraciones externas MUST tener límites de espera y manejo controlado de errores.
 - **FR-023**: El sistema MAY registrar mínimo contexto operativo y logs técnicos sin secretos ni datos
   personales innecesarios.
-- **FR-024**: Cuando se persista historial, MUST estar asociado a una sesión y tener una política definida
-  de retención.
+- **FR-023a**: El sistema MUST persistir el historial conversacional asociado a su sesión durante
+  30 días naturales y eliminarlo automáticamente al finalizar ese plazo.
+- **FR-024**: El historial persistido MUST estar asociado a una sesión y MUST aplicarse una política
+  automática de retención de 30 días.
 - **FR-025**: Las respuestas MUST poder auditarse indicando las fuentes consultadas y si se obtuvo una
   respuesta de fallback.
 - **FR-026**: El backend MUST permitir la integración futura de un cliente web sin exponer conexiones
@@ -199,6 +221,8 @@ del prompt y datos sensibles ficticios.
   y ofrecen reformulación o contacto.
 - **SC-004**: El 100% de los errores simulados de una integración operativa produce una respuesta
   comprensible sin inventar disponibilidad ni exponer detalles internos.
+- **SC-004a**: El 100% de las respuestas de fallback ofrece teléfono antes que WhatsApp y WhatsApp antes
+  que el correo configurado.
 - **SC-005**: El usuario puede completar una consulta completa de disponibilidad en no más de tres
   turnos adicionales después de plantear la petición.
 - **SC-006**: Las respuestas de prueba en español e inglés mantienen el idioma solicitado en al menos
@@ -210,9 +234,10 @@ del prompt y datos sensibles ficticios.
 
 - La información curada de las webs se considera la referencia para precios publicados y políticas.
 - Mister Plan es la fuente operativa principal y Booking puede omitirse cuando no sea aplicable.
-- El canal de contacto directo se configurará mediante datos operativos aprobados por el negocio.
+- El canal principal de fallback será el teléfono 680716243, seguido de WhatsApp al mismo número.
+  El correo electrónico hotel_lallastra@hotmail.com se leerá desde una variable de entorno.
 - Si el usuario no especifica edades ni motivo especial, el número de huéspedes se tratará como adultos
   y las edades se solicitarán solo si una fuente las necesita.
 - La sesión conserva contexto durante una conversación activa y no requiere autenticación de usuario.
-- Si no se especifica una política de retención, el historial conversacional no se persiste hasta que
-  el proyecto defina y apruebe una.
+- El historial conversacional se conserva durante 30 días naturales y se elimina automáticamente al
+  finalizar el plazo.
