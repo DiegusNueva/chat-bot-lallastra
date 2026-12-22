@@ -1,0 +1,104 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lallastra-guest-assistant
+  labels:
+    app.kubernetes.io/name: lallastra-guest-assistant
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: lallastra-guest-assistant
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: lallastra-guest-assistant
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: guest-assistant
+          image: lallastra-guest-assistant:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: lallastra-guest-assistant
+          env:
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: lallastra-guest-assistant-secrets
+                  key: DATABASE_PASSWORD
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: lallastra-guest-assistant-secrets
+                  key: OPENAI_API_KEY
+            - name: MISTERPLAN_MCP_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: lallastra-guest-assistant-secrets
+                  key: MISTERPLAN_MCP_TOKEN
+            - name: BOOKING_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: lallastra-guest-assistant-secrets
+                  key: BOOKING_API_KEY
+            - name: BOOKING_AFFILIATE_ID
+              valueFrom:
+                secretKeyRef:
+                  name: lallastra-guest-assistant-secrets
+                  key: BOOKING_AFFILIATE_ID
+            - name: APIFY_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: lallastra-guest-assistant-secrets
+                  key: APIFY_API_TOKEN
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

@@ -91,6 +91,18 @@ class ContactPropertiesTest {
         assertThat(output).contains("No contact options configured");
     }
 
+    @Test
+    void testProfileWarnsAndContinuesWithoutContactOptions(CapturedOutput output) {
+        ContactOptionsPort port = mock(ContactOptionsPort.class);
+        when(port.getConfiguredOptionsInPriorityOrder()).thenReturn(List.of());
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("test");
+
+        new ContactOptionsStartupValidator(port, environment).run(new DefaultApplicationArguments());
+
+        assertThat(output).contains("No contact options configured");
+    }
+
     @Configuration(proxyBeanMethods = false)
     @EnableConfigurationProperties(ContactProperties.class)
     static class ContactPropertiesConfiguration {

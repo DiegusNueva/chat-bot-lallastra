@@ -1,0 +1,115 @@
+package com.diegus.chatbotlallastra.application.usecase;
+
+import com.diegus.chatbotlallastra.domain.model.AccommodationId;
+import com.diegus.chatbotlallastra.domain.model.ConversationSession;
+import com.diegus.chatbotlallastra.domain.model.GuestIntent;
+import com.diegus.chatbotlallastra.domain.model.GuestReply;
+import com.diegus.chatbotlallastra.domain.model.LanguageCode;
+import com.diegus.chatbotlallastra.domain.model.SourceAttribution;
+import com.diegus.chatbotlallastra.domain.model.SourceType;
+import com.diegus.chatbotlallastra.domain.port.out.IntentClassificationPort;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class ChatOrchestrationUseCaseTest {
+    private IntentClassificationPort classifier;
+    private ConversationContextService contextService;
+    private AnswerKnowledgeQuestionUseCase knowledge;
+    private CheckAvailabilityUseCase availability;
+    private AnswerMixedQuestionUseCase mixed;
+    private ChatOrchestrationUseCase orchestration;
+
+    @BeforeEach
+    void setUp() {
+        classifier = mock(IntentClassificationPort.class);
+        contextService = mock(ConversationContextService.class);
+        knowledge = mock(AnswerKnowledgeQuestionUseCase.class);
+        availability = mock(CheckAvailabilityUseCase.class);
+        mixed = mock(AnswerMixedQuestionUseCase.class);
+        orchestration = new ChatOrchestrationUseCase(
+                classifier, contextService, knowledge, availability, mixed);
+        when(contextService.updateContext(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenAnswer(invocation -> session(invocation.getArgument(0), invocation.getArgument(2),
+                        invocation.getArgument(3), invocation.getArgument(4), invocation.getArgument(5),
+                        invocation.getArgument(6), invocation.getArgument(7)));
+    }
+
+    @Test
+    void routesInformationAvailabilityMixedAndUnclearRequestsWithoutCallingUnrelatedSources() {
+        UUID sessionId = UUID.randomUUID();
+        GuestIntent information = intent(GuestIntent.Type.INFORMATION);
+        GuestIntent availabilityIntent = intent(GuestIntent.Type.AVAILABILITY);
+        GuestIntent mixedIntent = intent(GuestIntent.Type.MIXED);
+        when(classifier.classify("Do you serve breakfast?", Locale.ENGLISH)).thenReturn(information);
+        when(classifier.classify("Is it available?", Locale.ENGLISH)).thenReturn(availabilityIntent);
+        when(classifier.classify("Is breakfast included and is it available?", Locale.ENGLISH))
+                .thenReturn(mixedIntent);
+        when(classifier.classify("Maybe?", Locale.ENGLISH)).thenReturn(intent(GuestIntent.Type.UNCLEAR));
+        when(knowledge.answer(anyString(), any(), any())).thenReturn(reply(SourceType.WEB));
+        when(availability.checkAvailability(any(), any(), any(), any(), any(), any()))
+                .thenReturn(reply(SourceType.MISTER_PLAN));
+        when(mixed.answer(anyString(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new GuestReply("Breakfast is served; availability is subject to confirmation.",
+                        List.of(source(SourceType.WEB), source(SourceType.MISTER_PLAN)), true, false));
+
+        assertThat(orchestration.answer(sessionId, "Do you serve breakfast?", AccommodationId.HOTEL_RURAL,
+                null, null, null, List.of(), Locale.ENGLISH).sources())
+                .extracting(SourceAttribution::type).containsExactly(SourceType.WEB);
+        assertThat(orchestration.answer(sessionId, "Is it available?", AccommodationId.HOTEL_RURAL,
+                null, null, null, List.of(), Locale.ENGLISH).sources())
+                .extracting(SourceAttribution::type).containsExactly(SourceType.MISTER_PLAN);
+        assertThat(orchestration.answer(sessionId, "Is breakfast included and is it available?",
+                AccommodationId.HOTEL_RURAL, null, null, null, List.of(), Locale.ENGLISH).sources())
+                .extracting(SourceAttribution::type).containsExactly(SourceType.WEB, SourceType.MISTER_PLAN);
+
+        GuestReply unclear = orchestration.answer(sessionId, "Maybe?", null,
+                null, null, null, List.of(), Locale.ENGLISH);
+        assertThat(unclear.fallback()).isFalse();
+        verify(knowledge, times(1)).answer(anyString(), any(), any());
+        verify(availability, times(1)).checkAvailability(any(), any(), any(), any(), any(), any());
+        verify(mixed, times(1)).answer(anyString(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void answersOutOfScopeRequestsWithLocalizedGuidanceWithoutCallingSources() {
+        when(classifier.classify("Book me a flight", Locale.forLanguageTag("es")))
+                .thenReturn(intent(GuestIntent.Type.OUT_OF_SCOPE));
+        GuestReply reply = orchestration.answer(UUID.randomUUID(), "Book me a flight", null,
+                null, null, null, List.of(), Locale.forLanguageTag("es"));
+        assertThat(reply.answer()).containsIgnoringCase("alojamiento");
+        assertThat(reply.sources()).isEmpty();
+        verifyNoInteractions(knowledge, availability, mixed);
+    }
+
+    private GuestIntent intent(GuestIntent.Type type) {
+        return new GuestIntent(type, null, null, null, null, List.of());
+    }
+
+    private GuestReply reply(SourceType type) {
+        return new GuestReply("A grounded answer.", List.of(source(type)), true, false);
+    }
+
+    private SourceAttribution source(SourceType type) {
+        return new SourceAttribution(type, type.name(), null);
+    }
+
+    private ConversationSession session(
+            UUID id, AccommodationId accommodation, LocalDate checkIn, LocalDate checkOut,
+            Integer adults, List<Integer> childrenAges, Locale locale) {
+        Instant now = Instant.parse("2026-12-22T12:00:00Z");
+        return new ConversationSession(id, accommodation, checkIn, checkOut, adults, childrenAges,
+                "es".equals(locale.getLanguage()) ? LanguageCode.ES : LanguageCode.EN, now, now,
+                com.diegus.chatbotlallastra.domain.model.SessionRetentionPolicy.fixed().expirationFrom(now));
+    }
+}

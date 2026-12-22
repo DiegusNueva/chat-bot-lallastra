@@ -28,7 +28,7 @@ public final class ContactPropertiesAdapter implements ContactOptionsPort {
 
     private void addIfConfigured(List<ContactOption> options, ContactChannel channel, String value) {
         if (value != null && !value.isBlank()) {
-            options.add(new ContactOption(channel, value));
+            options.add(new ContactOption(channel, value.strip()));
         }
     }
 }

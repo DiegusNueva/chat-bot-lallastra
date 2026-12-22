@@ -29,10 +29,24 @@ class HexagonalArchitectureTest {
                     .should().dependOnClassesThat().haveSimpleName("ContactProperties");
 
     @ArchTest
+    static final ArchRule domainAndApplicationMustNotDependOnSpringAiOrTransportTypes =
+            noClasses().that().resideInAnyPackage("..domain..", "..application..")
+                    .should().dependOnClassesThat().resideInAnyPackage(
+                            "org.springframework.ai..",
+                            "org.springframework.web..",
+                            "org.springframework.jdbc..",
+                            "java.sql..",
+                            "javax.sql..");
+
+    @ArchTest
     static final ArchRule productionFieldsMustNotUseFieldInjection =
             fields().should().notBeAnnotatedWith("org.springframework.beans.factory.annotation.Autowired")
                     .andShould().notBeAnnotatedWith("jakarta.inject.Inject")
                     .andShould().notBeAnnotatedWith("jakarta.annotation.Resource")
                     .andShould().notBeAnnotatedWith("javax.inject.Inject")
                     .andShould().notBeAnnotatedWith("javax.annotation.Resource");
+
+    @ArchTest
+    static final ArchRule noConversationalChannelOrWebhookInfrastructure =
+            noClasses().should().resideInAnyPackage("..whatsapp..", "..webhook..");
 }

@@ -20,6 +20,9 @@ paths:
               sessionId: 5f179319-8e76-4701-8516-08fe70cb64c3
               message: "¿Tenéis disponibilidad del 12 al 15 de julio para dos personas?"
               accommodation: apartamentos
+              checkIn: "2027-07-12"
+              checkOut: "2027-07-15"
+              adults: 2
       responses:
         "200":
           description: A guest-facing answer, including a controlled fallback when a source is unavailable.
@@ -77,6 +80,24 @@ components:
           description: Guest's natural-language message; must not contain payment or identity-document data.
         accommodation:
           $ref: "#/components/schemas/Accommodation"
+        checkIn:
+          type: string
+          format: date
+          description: Optional ISO stay arrival date for a read-only availability query.
+        checkOut:
+          type: string
+          format: date
+          description: Optional ISO departure date; must be after checkIn.
+        adults:
+          type: integer
+          minimum: 1
+          description: Optional positive adult count for an availability query.
+        childrenAges:
+          type: array
+          description: Optional ages, included by an adapter only when its discovered capability requires them.
+          items:
+            type: integer
+            minimum: 0
     Accommodation:
       type: string
       enum:
@@ -90,6 +111,7 @@ components:
         - sources
         - grounded
         - fallback
+        - confirmationRequired
         - privacyNotice
       properties:
         answer:

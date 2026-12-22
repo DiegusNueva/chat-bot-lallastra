@@ -1,7 +1,7 @@
 # Quickstart: La Llastra AI Guest Assistant
 
-This guide is the validation plan for the implementation. It does not imply the external
-services or endpoint are implemented yet.
+Use this guide to configure and validate the guest assistant. External services must be
+separately configured before their adapters are enabled.
 
 ## Prerequisites
 
@@ -18,11 +18,9 @@ services or endpoint are implemented yet.
 ## Configuration
 
 Provide database and external-service settings via environment variables or deployment
-secrets. Do not commit credentials, runtime URLs other than the permitted safe official
-Booking default, actor/affiliate identifiers, or real Secret manifests. `BOOKING_MCP_URL`
-defaults to the public official Booking MCP endpoint `https://demandapi-mcp.booking.com`;
-the documentation examples
-intentionally show only empty placeholders.
+secrets. The values shown below are variable names and safe defaults only: supply all actual
+integration endpoints through deployment configuration, and never commit credentials, actor
+or affiliate identifiers, contact details, or Secret data.
 
 ```text
 DATABASE_URL
@@ -93,26 +91,29 @@ tokens, API keys, database passwords, and the affiliate ID in a local secret man
 untracked developer environment; never put them in shared run configurations or source files.
 For local/test runs without credentials, keep Mister Plan, Booking, and Apify disabled.
 
-For GitHub Actions, configure separate development and production Environments. Store
-non-sensitive endpoint/selection/model/enable/source values in **Variables** and
-`OPENAI_API_KEY`, `MISTERPLAN_MCP_TOKEN`, `BOOKING_API_KEY`, `BOOKING_AFFILIATE_ID`,
-`APIFY_API_TOKEN`, and `DATABASE_PASSWORD` in **Secrets**. Enable each integration only in
-environments with its required credentials. `APIFY_ENABLED` remains false unless the Apify
-source is intentionally selected.
+For GitHub Actions, configure separate development and production Environments. CI tests
+use deterministic mocked adapters and need no integration credentials or endpoint access.
+Store operational endpoint, selection, model, timeout, enablement, source and website values
+in **Variables**; keep provider tokens, API keys, database passwords, and the affiliate ID in
+**Secrets**. Contact and privacy-notice values are non-credentials, but may be private
+operational data and should be stored in an appropriately restricted environment. Enable each
+integration only in environments with its required credentials. `APIFY_ENABLED` remains
+false unless the Apify source is intentionally selected.
 
 | GitHub/IntelliJ Variables (non-secret) | GitHub Secrets / local secret store |
 |---|---|
 | `DATABASE_URL` (without embedded credentials), `DATABASE_USERNAME` | `DATABASE_PASSWORD` |
-| `AI_CHAT_PROVIDER`, `AI_EMBEDDING_PROVIDER`, `OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL`, `OLLAMA_EMBEDDING_MODEL` | `OPENAI_API_KEY` |
-| `OPENAI_BASE_URL`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBEDDING_MODEL` | `MISTERPLAN_MCP_TOKEN` |
+| `AI_CHAT_PROVIDER`, `AI_EMBEDDING_PROVIDER`, `OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL`, `OLLAMA_EMBEDDING_MODEL` |  |
+| `OPENAI_BASE_URL`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBEDDING_MODEL` | `OPENAI_API_KEY`, `MISTERPLAN_MCP_TOKEN` |
 | `MISTERPLAN_MCP_URL`, `MISTERPLAN_MCP_ENABLED` | `BOOKING_API_KEY`, `BOOKING_AFFILIATE_ID` |
-| `BOOKING_MCP_URL`, `BOOKING_MCP_ENABLED`, `BOOKING_PROVIDER` | `APIFY_API_TOKEN` |
+| `BOOKING_MCP_URL`, `BOOKING_MCP_ENABLED`, `BOOKING_PROVIDER` | `APIFY_API_TOKEN`, `DATABASE_PASSWORD` |
 | `APIFY_BOOKING_ACTOR_ID`, `APIFY_BOOKING_BASE_URL`, `APIFY_ENABLED` |  |
 | `HOTEL_WEBSITE_URL`, `APARTMENTS_WEBSITE_URL`, `HOTEL_SITEMAP_URL`, `APARTMENTS_SITEMAP_URL` |  |
-| `CONNECT_TIMEOUT_MS`, `LLM_TIMEOUT_MS`, `RAG_TIMEOUT_MS`, `MCP_TIMEOUT_MS`, `CHAT_TIMEOUT_MS`, contact settings |  |
+| `CONNECT_TIMEOUT_MS`, `LLM_TIMEOUT_MS`, `RAG_TIMEOUT_MS`, `MCP_TIMEOUT_MS`, `CHAT_TIMEOUT_MS`, `CHAT_MAX_MESSAGE_LENGTH`, `CORS_ALLOWED_ORIGINS` |  |
+| `PRIVACY_NOTICE_TEXT`, `PRIVACY_NOTICE_VERSION`, `PRIVACY_NOTICE_URL`, `CONTACT_PHONE`, `WHATSAPP_NUMBER`, `CONTACT_EMAIL` | (Use restricted variables or secrets if values are private) |
 
-The following `application.yml` fragment is illustrative only; environment values, not
-committed credentials or endpoint strings, supply runtime configuration:
+The following `application.yml` fragment is illustrative only; `${VAR:}` placeholders are
+the only values for integration settings. Do not add literal credentials or endpoint URLs:
 
 ```yaml
 integrations:
@@ -149,12 +150,14 @@ On Windows PowerShell:
 
 ```powershell
 .\mvnw.cmd test
+.\mvnw.cmd verify
 ```
 
 On macOS/Linux:
 
 ```bash
 ./mvnw test
+./mvnw verify
 ```
 
 Run the PostgreSQL/pgvector integration tests with the project's Testcontainers-supported
@@ -164,7 +167,19 @@ runtime is unavailable.
 
 ## Run locally
 
+For a local IntelliJ run, select the `local` profile and set environment variables in the
+Run/Debug configuration, not in shared project files. Ollama defaults are used for chat and
+embeddings; the configured models are `llama3.1` and `nomic-embed-text`. PostgreSQL with
+pgvector is required by the application. Keep all integration flags disabled unless using
+intentionally configured test services. No API credentials are required for `mvnw verify`;
+that suite uses mocks and fixtures.
+
 Start a local PostgreSQL/pgvector instance and configure the required environment variables.
+For GitHub CI, run the Maven Wrapper with no provider credentials, external services, or
+network access from the tests. For production, select the `prod` profile, supply
+`OPENAI_API_KEY` and any enabled integration/database credentials using GitHub Environment
+Secrets or the deployment's external Secret manager, and set non-sensitive endpoints,
+models, providers and enable flags as variables.
 Then run:
 
 ```powershell
@@ -179,6 +194,39 @@ or:
 
 The application should expose its API under `/api/v1/` and Actuator health/liveness/readiness
 endpoints only as configured for the local profile.
+
+## API example
+
+Send a JSON request to `POST /api/v1/chat`:
+
+```json
+{
+  "sessionId": "11111111-2222-4333-8444-555555555555",
+  "message": "What facilities are available?",
+  "accommodation": "hotel-rural"
+}
+```
+
+A successful response includes source and fallback flags and the configured privacy notice:
+
+```json
+{
+  "answer": "The answer is based on the accommodation information.",
+  "sources": [{"type": "web", "label": "Official website", "reference": "configured source"}],
+  "grounded": true,
+  "fallback": false,
+  "confirmationRequired": false,
+  "privacyNotice": {
+    "text": "${PRIVACY_NOTICE_TEXT:}",
+    "version": "${PRIVACY_NOTICE_VERSION:}",
+    "url": "${PRIVACY_NOTICE_URL:}"
+  }
+}
+```
+
+The `privacyNotice` fields are deployment configuration, not hardcoded client values. A
+missing/invalid bilingual notice or non-HTTP(S) notice URL prevents startup. Every successful
+response, including a controlled fallback, includes the same notice metadata.
 
 ## Validation scenarios
 
@@ -196,11 +244,21 @@ endpoints only as configured for the local profile.
 5. **Source conflict/failure**: Return conflicting results or simulate timeouts at each
    configured connect/read limit and at the 20-second chat deadline. Verify cancellation,
    adapter-specific fallback, `grounded=false`/`fallback=true`, and logs containing only the
-   adapter and reason without sensitive data. Mister Plan wins conflicts; errors produce a fallback with
-   phone, WhatsApp, and email in configured priority order without exposing internal exceptions.
-6. **Session retention**: Send multiple turns with one UUID session, verify relevant context
-   is reused, then verify the fixed 30-day sliding expiry, daily cleanup, and empty context
-   when an expired session ID is reused.
+   adapter and reason without sensitive data. Mister Plan wins conflicts; discrepancy logs
+   contain only source identifiers and concise statuses, never a guest-facing conflict story.
+   Errors produce a controlled localized fallback using configured phone, WhatsApp number,
+   and email in that order. Unset channels are omitted; if none are configured, local/test
+   return a safe generic direction to contact the accommodation directly. Production startup
+   fails unless at least one contact option is configured.
+6. **Session retention and privacy**: Send multiple turns with one UUID session and verify
+   relevant minimum context is reused, then verify fixed 30-day sliding expiry, daily cleanup,
+   and empty context when an expired session ID is reused. The guest-facing notice is fixed:
+   Spanish: “Conservamos el estado mínimo necesario para mantener el contexto de esta
+   conversación durante 30 días desde tu última actividad. Después se elimina; si vuelves a
+   usar el mismo identificador de sesión, la conversación empieza sin el contexto anterior.”
+   English: “We keep only the minimum state needed for conversation context for 30 days after
+   your last activity. It is then deleted; if you reuse the same session ID, the conversation
+   starts without its previous context.”
 7. **Security**: Submit overlong input, prompt-injection attempts, arbitrary URLs/tool names,
    and sensitive sample data. Inputs are bounded, internal instructions/secrets are not
    revealed, arbitrary integrations are not invoked, and logs contain no message text,

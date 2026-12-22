@@ -102,15 +102,20 @@
   `AI_EMBEDDING_PROVIDER`, with URLs, model names, and API credentials from environment-backed
   configuration. Keep domain/application dependent only on Java outbound ports such as
   `ChatModelPort` and `KnowledgeEmbeddingPort`; confine Spring AI and vendor APIs to
-  infrastructure adapters.
+  infrastructure adapters. Use 768 dimensions for both embedding providers; request 768 output
+  dimensions from OpenAI so its vectors match the default Ollama embedding size and shared
+  PGVector schema.
 - **Rationale**: Ollama provides a no-API-key local development path, while OpenAI is the
   selected production/cloud option. Explicit ports preserve the hexagonal boundary and
   allow either provider to be replaced without changing core behavior. Mocked adapter tests
-  verify configuration without real keys or network access.
+  verify configuration without real keys or network access. A single vector dimension avoids
+  incompatible persisted embeddings when deployments switch providers.
 - **Alternatives considered**: Leave the provider unspecified, rejected because it blocks
   reproducible setup; couple the domain/application to vendor APIs, rejected because it
   violates the architecture boundary. Provider starters are included together and selected
   explicitly in infrastructure configuration rather than relying on ambiguous auto-wiring.
+  Separate vector tables per provider were rejected as unnecessary for the single active
+  knowledge index.
 - **Sources**:
   - https://docs.spring.io/spring-ai/reference/get-started/project-setup.html
   - https://docs.spring.io/spring-ai/reference/integrations/models/index.html

@@ -3,6 +3,9 @@ HELP.md
 
 # Maven
 target/
+*.class
+*.jar
+*.war
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/

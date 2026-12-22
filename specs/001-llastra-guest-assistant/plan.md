@@ -32,7 +32,9 @@ Mockito, ArchUnit, Testcontainers.
 (`gpt-4o-mini`, `text-embedding-3-small`). Configure provider URLs, model names, and API
 credentials through environment-backed properties; never commit secrets. Domain and
 application use Java-only `ChatModelPort` and `KnowledgeEmbeddingPort`; Spring AI and vendor
-types remain in outbound infrastructure adapters.
+types remain in outbound infrastructure adapters. Both embedding providers use a consistent
+768-dimensional vector size: Ollama's selected embedding model uses that size, and the OpenAI
+embedding adapter requests the same output dimension so the shared PGVector schema is stable.
 
 **Storage**: PostgreSQL with pgvector extension. Persist only the minimum session context
 needed for continuity (accommodation, dates, guest counts/ages, language) and source attribution
