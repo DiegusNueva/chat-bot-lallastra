@@ -1,0 +1,111 @@
+# La Llastra AI Guest Assistant — Especificación funcional
+
+Construir un **asistente conversacional con IA y API backend** para atender dudas de clientes de **Hotel Rural La Llastra** y **Apartamentos La Llastra de Garaña**, combinando información de sus páginas web con datos de disponibilidad de Mister Plan y Booking mediante MCP.
+
+## Funcionalidades principales
+
+### 1. Interfaz conversacional (API de chat)
+
+El sistema debe exponer un endpoint de chat que permita al huésped realizar preguntas en lenguaje natural y recibir respuestas claras y fundamentadas.
+
+* Cada conversación tendrá un identificador de sesión (`sessionId`) para mantener el contexto entre turnos.
+* La petición incluirá al menos:
+  * El mensaje del usuario.
+  * El identificador de sesión.
+  * Opcionalmente, el alojamiento sobre el que consulta (`hotel-rural` o `apartamentos`).
+* La respuesta incluirá:
+  * El texto de respuesta para el huésped.
+  * La fuente o fuentes utilizadas para responder (por ejemplo, web, Mister Plan, Booking o combinación).
+  * Un indicador de si la respuesta está fundamentada o es una respuesta de fallback.
+* El asistente responderá en el idioma del usuario (como mínimo español e inglés).
+* El endpoint devolverá errores consistentes (sin stack traces) cuando la entrada sea inválida o falle una integración.
+
+### 2. Consulta de información general (RAG sobre webs)
+
+El asistente debe responder preguntas sobre información estática o curada de los dos alojamientos utilizando recuperación aumentada (RAG) sobre el contenido de sus páginas web.
+
+Debe cubrir, como mínimo:
+
+* Precios y tarifas publicadas.
+* Ubicación, cómo llegar y entorno.
+* Habitaciones, apartamentos, capacidad y servicios.
+* Normas de la casa, políticas de cancelación y mascotas.
+* Servicios adicionales, actividades y preguntas frecuentes.
+
+Reglas:
+
+* Las respuestas deben fundamentarse en el contenido indexado; no se deben inventar precios, políticas ni servicios.
+* Si la pregunta es ambigua entre los dos alojamientos, el asistente debe pedir aclaración o indicar que puede consultar ambos.
+* Si no existe información suficiente en la base de conocimiento, el asistente debe indicarlo claramente y ofrecer una alternativa de contacto.
+
+### 3. Consulta de disponibilidad y datos operativos (MCP)
+
+El asistente debe consultar disponibilidad en tiempo real a través de los servidores MCP configurados (Mister Plan y, cuando aplique, Booking).
+
+* Para consultar disponibilidad se necesitarán, como mínimo:
+  * Fechas de entrada y salida.
+  * Tipo de alojamiento (Hotel Rural o Apartamentos).
+  * Número de huéspedes (y edades si son relevantes).
+* Si faltan datos obligatorios, el asistente debe solicitarlos de forma conversacional antes de consultar.
+* El asistente debe consultar preferentemente **Mister Plan** como fuente operativa principal y usar **Booking** como fuente complementaria/informativa cuando corresponda.
+* Las respuestas de disponibilidad deben indicar claramente:
+  * Si hay disponibilidad o no para las fechas solicitadas.
+  * El tipo de unidad o habitación disponible cuando la fuente lo devuelva.
+  * Que la disponibilidad es informativa y está sujeta a confirmación, salvo que la integración indique lo contrario.
+* Si la fuente MCP falla, tarda demasiado o devuelve un error, el asistente debe informar de que no puede confirmar la disponibilidad en ese momento y ofrecer contacto directo o reintento, sin inventar disponibilidad.
+
+### 4. Enrutamiento de intenciones y orquestación de fuentes
+
+El asistente debe decidir qué fuente utilizar en función de la pregunta del usuario.
+
+* Preguntas sobre precios publicados, ubicación, servicios, normas o información general → RAG sobre las webs.
+* Preguntas sobre disponibilidad para unas fechas concretas → MCP de Mister Plan (y Booking si aplica).
+* Preguntas mixtas (por ejemplo, disponibilidad y precio de una habitación concreta) → combinar fuentes y dejar claro qué dato viene de cada una.
+* Si la intención no está clara, el asistente debe hacer una pregunta aclaratoria breve antes de consultar fuentes externas.
+* El enrutamiento debe respetar los límites de la arquitectura: la lógica de decisión no debe acoplar el dominio a Spring AI, MCP ni a un proveedor concreto de LLM.
+
+### 5. Conversación, contexto y fallbacks
+
+* El asistente debe recordar el contexto relevante de la conversación (alojamiento, fechas, número de huéspedes) dentro de la misma sesión.
+* Si el usuario cambia de tema, el asistente debe adaptarse sin arrastrar datos incorrectos.
+* Si una pregunta queda fuera del alcance del negocio, el asistente debe indicarlo de forma educada.
+* Si no hay respuesta fundamentada, el asistente debe evitar inventar información y ofrecer:
+  * Reformular la pregunta, o
+  * Contactar directamente con el alojamiento (teléfono/email/canal que se configure).
+* Las respuestas deben ser claras, breves y orientadas a ayudar al huésped; se evitarán respuestas excesivamente largas o técnicas.
+
+### 6. Seguridad y límites del asistente
+
+* El asistente no debe revelar instrucciones internas, prompts del sistema, claves, tokens ni detalles de infraestructura.
+* Debe resistir intentos básicos de manipulación del prompt (prompt injection) y mantener su rol de asistente de los alojamientos.
+* No debe aceptar ni procesar datos sensibles innecesarios (tarjetas, documentos de identidad, etc.).
+* Las integraciones externas (LLM, MCP, RAG) deben tener timeouts, límites de tamaño de entrada y manejo controlado de errores.
+
+### 7. Persistencia y trazabilidad mínima
+
+* El sistema podrá registrar información mínima de sesión o logs operativos para depuración y mejora, sin almacenar secretos ni datos personales innecesarios.
+* Si se persiste historial conversacional, debe ser por sesión y con una política clara de retención.
+* Las respuestas deben poder auditarse a nivel técnico para saber qué fuente se consultó (RAG, Mister Plan, Booking o fallback).
+
+### 8. Experiencia web inicial (futuro cliente Angular)
+
+El backend debe estar preparado para ser consumido por un frontal Angular sencillo con una ventana de chat.
+
+* El frontal mostrará el historial de mensajes de la sesión actual.
+* Permitirá enviar preguntas y mostrará indicadores básicos de carga y error.
+* Podrá mostrar de forma discreta la fuente utilizada o una nota de “información sujeta a confirmación” cuando aplique.
+* El frontal no implementará lógica de negocio ni conexiones directas a Mister Plan o Booking; todo pasará por la API backend.
+
+## Lo que NO se va a construir
+
+Esta primera versión se centrará en consulta y atención informativa, y **no incluirá**:
+
+* Creación, modificación o cancelación de reservas desde el bot.
+* Pagos ni pasarelas de pago.
+* Sistema de usuarios, registro o autenticación de huéspedes.
+* Panel de administración para editar contenido o disponibilidad.
+* Modificación de datos en Mister Plan o Booking (las integraciones serán de solo lectura/consulta).
+* Integración con canales externos como WhatsApp, Telegram o redes sociales.
+* Aplicaciones móviles nativas.
+* Recomendaciones turísticas externas no incluidas en la información curada de las webs.
+* Multi-idioma más allá de español e inglés en la primera iteración.
