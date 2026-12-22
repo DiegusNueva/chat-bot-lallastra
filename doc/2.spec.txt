@@ -94,7 +94,7 @@ El backend debe estar preparado para ser consumido por un frontal Angular sencil
 * El frontal mostrará el historial de mensajes de la sesión actual.
 * Permitirá enviar preguntas y mostrará indicadores básicos de carga y error.
 * Podrá mostrar de forma discreta la fuente utilizada o una nota de “información sujeta a confirmación” cuando aplique.
-* El frontal no implementará lógica de negocio ni conexiones directas a Mister Plan o Booking; todo pasará por la API backend.
+* El frontal no implementará lógica de negocio ni conexiones directas a Mister Plan o Booking; la totalidad pasará por la API backend.
 
 ## Lo que NO se va a construir
 
