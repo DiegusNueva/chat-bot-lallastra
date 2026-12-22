@@ -70,7 +70,7 @@ class ContactPropertiesTest {
         environment.setActiveProfiles("prod");
         ContactOptionsStartupValidator validator =
                 new ContactOptionsStartupValidator(port, environment);
-        ApplicationArguments arguments = new DefaultApplicationArguments(new String[0]);
+        ApplicationArguments arguments = new DefaultApplicationArguments();
 
         assertThatThrownBy(() -> validator.run(arguments))
                 .isInstanceOf(IllegalStateException.class)
@@ -78,7 +78,7 @@ class ContactPropertiesTest {
     }
 
     @Test
-    void localProfileWarnsAndContinuesWithoutContactOptions(CapturedOutput output) throws Exception {
+    void localProfileWarnsAndContinuesWithoutContactOptions(CapturedOutput output) {
         ContactOptionsPort port = mock(ContactOptionsPort.class);
         when(port.getConfiguredOptionsInPriorityOrder()).thenReturn(List.of());
         MockEnvironment environment = new MockEnvironment();
@@ -86,7 +86,7 @@ class ContactPropertiesTest {
         ContactOptionsStartupValidator validator =
                 new ContactOptionsStartupValidator(port, environment);
 
-        validator.run(new DefaultApplicationArguments(new String[0]));
+        validator.run(new DefaultApplicationArguments());
 
         assertThat(output).contains("No contact options configured");
     }

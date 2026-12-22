@@ -11,6 +11,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 @AnalyzeClasses(
         packages = "com.diegus.chatbotlallastra",
         importOptions = ImportOption.DoNotIncludeTests.class)
+@SuppressWarnings("unused")
 class HexagonalArchitectureTest {
     @ArchTest
     static final ArchRule domainAndApplicationMustNotDependOnInfrastructure =
