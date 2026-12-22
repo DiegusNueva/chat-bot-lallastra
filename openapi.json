@@ -1,0 +1,371 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "La Llastra Guest Assistant API",
+    "version": "1.0.0",
+    "description": "API del asistente de huéspedes. Incluye la API de chat y los endpoints de monitorización expuestos en el perfil local."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/api/v1/chat": {
+      "post": {
+        "operationId": "sendChatMessage",
+        "summary": "Enviar un mensaje de huésped y recibir una respuesta",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Respuesta del asistente, incluida una respuesta alternativa controlada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud no válida o campos obligatorios ausentes.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "La solicitud supera el límite de tamaño configurado."
+          },
+          "429": {
+            "description": "Solicitud limitada por rate limiting."
+          },
+          "502": {
+            "description": "Error en una dependencia externa sin alternativa segura disponible."
+          },
+          "500": {
+            "description": "Error interno inesperado."
+          }
+        }
+      }
+    },
+    "/actuator": {
+      "get": {
+        "operationId": "listActuatorLinks",
+        "summary": "Obtener los enlaces de monitorización disponibles",
+        "responses": {
+          "200": {
+            "description": "Enlaces a los endpoints Actuator expuestos.",
+            "content": {
+              "application/vnd.spring-boot.actuator.v3+json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actuator/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Consultar el estado de salud de la aplicación",
+        "responses": {
+          "200": {
+            "description": "Aplicación saludable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Aplicación no saludable o dependencia no disponible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actuator/info": {
+      "get": {
+        "operationId": "getInfo",
+        "summary": "Consultar información de la aplicación",
+        "responses": {
+          "200": {
+            "description": "Información de la aplicación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/livez": {
+      "get": {
+        "operationId": "getLiveness",
+        "summary": "Comprobar que el proceso está activo",
+        "responses": {
+          "200": {
+            "description": "La aplicación está activa.",
+            "content": {
+              "application/vnd.spring-boot.actuator.v3+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "La aplicación no está activa."
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "getReadiness",
+        "summary": "Comprobar si la aplicación está lista para recibir tráfico",
+        "responses": {
+          "200": {
+            "description": "La aplicación está lista.",
+            "content": {
+              "application/vnd.spring-boot.actuator.v3+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "La aplicación no está lista."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ChatRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessionId",
+          "message"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador opaco de sesión generado por el cliente."
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "Mensaje en lenguaje natural del huésped."
+          },
+          "accommodation": {
+            "$ref": "#/components/schemas/Accommodation"
+          },
+          "checkIn": {
+            "type": "string",
+            "format": "date"
+          },
+          "checkOut": {
+            "type": "string",
+            "format": "date"
+          },
+          "adults": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "childrenAges": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "Accommodation": {
+        "type": "string",
+        "enum": [
+          "hotel-rural",
+          "apartamentos"
+        ]
+      },
+      "ChatResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "answer",
+          "sources",
+          "grounded",
+          "fallback",
+          "confirmationRequired",
+          "privacyNotice"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceAttribution"
+            }
+          },
+          "grounded": {
+            "type": "boolean"
+          },
+          "fallback": {
+            "type": "boolean"
+          },
+          "confirmationRequired": {
+            "type": "boolean"
+          },
+          "privacyNotice": {
+            "$ref": "#/components/schemas/PrivacyNotice"
+          }
+        }
+      },
+      "PrivacyNotice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "version",
+          "url"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      },
+      "SourceAttribution": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "label"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "web",
+              "mister-plan",
+              "booking",
+              "fallback"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      },
+      "ProblemDetail": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri-reference"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "format": "uri-reference"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "HealthStatus": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "UP",
+              "DOWN",
+              "OUT_OF_SERVICE",
+              "UNKNOWN"
+            ]
+          }
+        }
+      }
+    }
+  }
+}
