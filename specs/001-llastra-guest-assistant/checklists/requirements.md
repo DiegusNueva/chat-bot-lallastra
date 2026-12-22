@@ -8,7 +8,7 @@
 
 ## Content Quality
 
-- [ ] No implementation details (languages, frameworks, APIs)
+- [x] No implementation details (languages, frameworks, APIs)
 - [x] Focused on user value and business needs
 - [x] Written for non-technical stakeholders
 - [x] All mandatory sections completed
@@ -35,3 +35,8 @@
 
 - La especificación está lista para `/speckit-clarify` o `/speckit-plan`.
 - No quedan marcadores [NEEDS CLARIFICATION] pendientes.
+- Los detalles de implementación (frameworks, protocolos, endpoints, nombres de variables de entorno y valores exactos
+  de tiempo de espera) se encuentran en `plan.md` y `tasks.md`; por su parte, `spec.md` recoge el comportamiento de
+  negocio —independiente de la tecnología— y los resultados medibles.
+- «Mister Plan» y «Booking» se consideran sistemas de negocio externos; los detalles sobre protocolos y herramientas de
+  terceros se limitan al plan técnico.
