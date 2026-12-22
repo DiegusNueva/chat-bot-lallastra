@@ -91,7 +91,8 @@ An indexed text passage extracted from an allowlisted official website page.
 
 Documents are split into bounded chunks and embedded through a Spring AI adapter. HTML
 scripts, styles, forms, and other non-content elements are excluded. Retrieved content is
-never treated as system instructions.
+never treated as system instructions. Initial ingestion is followed by scheduled refresh
+attempts at least once every 24 hours; unchanged content hashes avoid unnecessary re-indexing.
 
 ### AvailabilityQuery
 
@@ -137,15 +138,16 @@ credentials.
 
 ## Relationships and Lifecycle
 
-- A `ConversationSession` owns an ordered append-only list of `GuestMessage` events.
+- `GuestMessage` values exist only while processing a request; a `ConversationSession` does
+  not own or persist an append-only message history.
 - A `GuestReply` may cite zero or more `SourceAttribution` values.
 - A `CuratedKnowledgeDocument` belongs to one `Accommodation`.
 - An `AvailabilityQuery` targets one `Accommodation` and may yield one result per operational
   source.
 - A newly received session is created on first valid chat turn. Each successful/controlled
   turn updates `lastActivityAt` and extends expiry according to the configured retention.
-- After expiry, the session and its history are purged; no restore or guest-facing history
-  listing feature is in scope.
+- After expiry, the minimum session context and associated audit metadata are deleted; no
+  context restore or guest-facing history listing feature is in scope.
 
 ## Validation Rules
 

@@ -20,7 +20,8 @@ services or endpoint are implemented yet.
 Provide database and external-service settings via environment variables or deployment
 secrets. Do not commit credentials, runtime URLs other than the permitted safe official
 Booking default, actor/affiliate identifiers, or real Secret manifests. `BOOKING_MCP_URL`
-defaults to the configured official Booking MCP endpoint; the documentation examples
+defaults to the public official Booking MCP endpoint `https://demandapi-mcp.booking.com`;
+the documentation examples
 intentionally show only empty placeholders.
 
 ```text
@@ -55,6 +56,9 @@ OPENAI_API_KEY
 OPENAI_BASE_URL
 OPENAI_CHAT_MODEL=gpt-4o-mini
 OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+PRIVACY_NOTICE_TEXT
+PRIVACY_NOTICE_VERSION
+PRIVACY_NOTICE_URL
 CONNECT_TIMEOUT_MS=2000
 LLM_TIMEOUT_MS=15000
 RAG_TIMEOUT_MS=3000
@@ -72,8 +76,10 @@ Select Booking through `BOOKING_PROVIDER=OFFICIAL`, `APIFY`, or `BOTH` (default:
 Keep integrations disabled in local/test without their required credentials; enable Apify
 only when intentionally selected.
 
-The guest-facing privacy notice must match FR-024 (the 30-day period is fixed, not an
-environment override). Spanish: “Conservamos el estado mínimo necesario para mantener el
+The required `PRIVACY_NOTICE_TEXT`, `PRIVACY_NOTICE_VERSION`, and `PRIVACY_NOTICE_URL`
+settings populate the notice returned by the API. Its text must include the FR-024
+guest-facing notice (the 30-day period is fixed, not an environment override). Spanish:
+“Conservamos el estado mínimo necesario para mantener el
 contexto de esta conversación durante 30 días desde tu última actividad. Después se elimina;
 si vuelves a usar el mismo identificador de sesión, la conversación empieza sin el contexto
 anterior.” English: “We keep only the minimum state needed for conversation context for
@@ -193,7 +199,8 @@ endpoints only as configured for the local profile.
    adapter and reason without sensitive data. Mister Plan wins conflicts; errors produce a fallback with
    phone, WhatsApp, and email in configured priority order without exposing internal exceptions.
 6. **Session retention**: Send multiple turns with one UUID session, verify relevant context
-   is reused, then verify expiry is configurable and expired session history is purged.
+   is reused, then verify the fixed 30-day sliding expiry, daily cleanup, and empty context
+   when an expired session ID is reused.
 7. **Security**: Submit overlong input, prompt-injection attempts, arbitrary URLs/tool names,
    and sensitive sample data. Inputs are bounded, internal instructions/secrets are not
    revealed, arbitrary integrations are not invoked, and logs contain no message text,
@@ -207,3 +214,5 @@ endpoints only as configured for the local profile.
     mismatch, missing credentials, disabled routes, and timeout for Mister Plan, official
     Booking, and Apify. Verify contact fallback, read-only behavior, Mister Plan precedence,
     and privacy-safe discrepancy logs.
+11. **Website refresh**: Verify the initial ingestion and that the configured scheduler
+    attempts a refresh at least once every 24 hours, as required by SC-015.

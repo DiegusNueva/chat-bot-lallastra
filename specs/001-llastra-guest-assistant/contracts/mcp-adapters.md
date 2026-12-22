@@ -2,8 +2,9 @@
 
 This contract describes the application boundary, not a vendor's concrete MCP tool schema.
 Mister Plan, official Booking, and optional Apify endpoints and credentials are supplied by
-environment-backed configuration. Runtime MCP tool names and schemas are discovered from each
-configured server and are not committed as static definitions.
+environment-backed configuration. `BOOKING_MCP_URL` may use the public official default
+`https://demandapi-mcp.booking.com` and remains overrideable. Runtime MCP tool names and
+schemas are discovered from each configured server and are not committed as static definitions.
 
 ## Read-only capability
 
@@ -46,9 +47,9 @@ availability confirmation.
 
 Mister Plan takes precedence when its result conflicts with official Booking or Apify. Emit a
 structured, privacy-safe internal discrepancy event; do not present confusing conflicting
-results to the guest. If Mister Plan fails, use the configured Booking source only as a
-clearly attributed supplemental result when its returned information is sufficient, otherwise
-use the configured contact fallback.
+results to the guest. If Mister Plan fails, does not respond, or times out, do not present
+Booking or Apify availability as confirmed; return the configured contact fallback with
+`grounded=false` and `fallback=true`. A retry may be suggested only in addition to the fallback.
 
 ## Transport and failure behavior
 
@@ -61,9 +62,10 @@ use the configured contact fallback.
   `BOOKING_PROVIDER` selects `OFFICIAL`, `APIFY`, or `BOTH` and defaults to `OFFICIAL`.
   Configure Apify with `APIFY_API_TOKEN`, `APIFY_BOOKING_ACTOR_ID`, `APIFY_ENABLED=false`,
   and optional `APIFY_BOOKING_BASE_URL`.
-- Keep endpoint values and credentials outside source, prompts, tests, and versioned
-  configuration. Use `${VAR:}` placeholders in examples; do not document actual integration
-  URLs or secrets.
+- Keep credentials, tokens, API keys, and provider tool schemas out of source, prompts, tests,
+  and versioned configuration. The public official Booking MCP endpoint above is the only
+  permitted endpoint default; configure all other endpoints externally. Use `${VAR:}`
+  placeholders for runtime values in examples and never document secrets.
 - Apply 2-second connect, 5-second MCP/Apify read, and 20-second total chat deadlines; cancel
   expired calls. Map connection, protocol, timeout, missing-credential, disabled-source, and
   schema-mismatch failures to a controlled fallback.

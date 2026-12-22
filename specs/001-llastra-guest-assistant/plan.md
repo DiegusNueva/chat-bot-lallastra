@@ -13,7 +13,8 @@ hexagonal ports, persists minimum session context for 30 days after the latest a
 sliding expiration, and degrades safely
 when a source is unavailable. Spring AI adapters support local Ollama or production OpenAI
 for chat and embeddings. PostgreSQL stores minimal session context through JDBC; PGVector is
-used exclusively for RAG vector search.
+used exclusively for RAG vector search. Configured accommodation website content is ingested
+initially and refreshed on a daily schedule.
 
 ## Technical Context
 
@@ -58,6 +59,12 @@ and `PRIVACY_NOTICE_URL`. The configured text contains the bilingual FR-024 noti
 are non-secret settings; text, version, and URL must be validated at startup and missing/invalid
 configuration fails with an actionable error. The backend guarantees delivery; the future Angular
 client only displays the supplied metadata.
+
+**Website Knowledge Refresh**: Perform an initial ingestion of the configured, allowlisted
+accommodation website pages, then schedule refresh attempts at least once every 24 hours.
+Use Spring's native scheduling support and the existing content hashes to avoid re-indexing
+unchanged pages. Do not fetch guest-supplied URLs or fetch websites on each chat request.
+The schedule and initial-ingestion behavior are covered by SC-015.
 
 **Testing**: JUnit 5, AssertJ, Mockito, ArchUnit. Every domain logic component and application
 use case MUST have a dedicated unit test using mocks for ports/dependencies as appropriate and

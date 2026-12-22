@@ -24,15 +24,19 @@
   PostgreSQL. Build an allowlisted web ingestion adapter: fetch only configured official
   accommodation pages, extract readable text, split into documents, add accommodation and
   source metadata, and create embeddings. Use Spring AI's RAG retrieval advisor and return
-  only source attribution needed by the guest response.
+  only source attribution needed by the guest response. Perform initial ingestion, then
+  schedule refresh attempts at least once every 24 hours using Spring's native scheduling
+  support. Reuse content hashes to avoid re-indexing unchanged pages.
 - **Rationale**: PGVector provides similarity search alongside the relational store needed
   for conversation sessions. The RAG advisor supports retrieval filters and metadata useful
   for separating the two accommodations. Explicit allowlisting prevents user-controlled URL
-  fetching and limits prompt-injection/SSRF exposure.
+  fetching and limits prompt-injection/SSRF exposure. A daily refresh follows SC-015 while
+  keeping page retrieval off the guest request path.
 - **Alternatives considered**: A separate managed vector database or a second relational
   database; rejected to avoid extra services for the initial two-property knowledge base.
-  Storing retrieved answers in the domain was rejected because RAG belongs in an outbound
-  adapter.
+  Manual-only refresh does not meet the daily cadence, and fetching web pages on every guest
+  question would bypass the required indexed RAG flow and add request latency. Storing
+  retrieved answers in the domain was rejected because RAG belongs in an outbound adapter.
 - **Implementation constraint**: Configure the hotel and apartment source URLs through
   `HOTEL_WEBSITE_URL` and `APARTMENTS_WEBSITE_URL`; optional sitemap inputs are
   `HOTEL_SITEMAP_URL` and `APARTMENTS_SITEMAP_URL`. Keep actual URLs out of committed
@@ -40,6 +44,7 @@
 - **Sources**:
   - https://docs.spring.io/spring-ai/reference/rag/index.html
   - https://docs.spring.io/spring-ai/reference/integrations/vector-stores/pgvector.html
+  - https://docs.spring.io/spring-boot/reference/features/task-execution-and-scheduling.html
 
 ### Conversation persistence and retention
 
@@ -114,8 +119,9 @@
 
 - **Decision**: Use PostgreSQL JDBC and Flyway SQL migrations for application-owned schema.
   Enable pgvector as a database prerequisite; do not allow the application to drop or
-  recreate the vector table at startup. Use the supported Spring AI JDBC session schema and
-  migration strategy.
+  recreate the vector table at startup. Use application-owned tables for minimal session
+  context and audit data; do not use Spring AI's session event schema or persist full
+  conversation history.
 - **Rationale**: Versioned database changes make container deployments reproducible, while
   JDBC avoids an unnecessary ORM. PGVector schema initialization is opt-in in Spring AI
   documentation; destructive auto-initialization is not acceptable for deployment data.
