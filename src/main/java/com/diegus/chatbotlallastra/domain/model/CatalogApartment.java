@@ -6,13 +6,26 @@ import java.util.Objects;
 
 public record CatalogApartment(
         int id,
+        String name,
         int capacity,
         BigDecimal fourGuestSupplement,
         boolean permitsExtraBed,
         List<SeasonalApartmentRate> rates) {
+    public CatalogApartment(
+            int id,
+            int capacity,
+            BigDecimal fourGuestSupplement,
+            boolean permitsExtraBed,
+            List<SeasonalApartmentRate> rates) {
+        this(id, "Apartamento " + id, capacity, fourGuestSupplement, permitsExtraBed, rates);
+    }
+
     public CatalogApartment {
         if (id <= 0 || capacity <= 0) {
             throw new IllegalArgumentException("id and capacity must be positive");
+        }
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("name must not be blank");
         }
         Objects.requireNonNull(fourGuestSupplement, "fourGuestSupplement must not be null");
         if (fourGuestSupplement.signum() < 0) {

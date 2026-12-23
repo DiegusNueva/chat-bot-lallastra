@@ -29,6 +29,7 @@ class PropertyCatalogAdapterTest {
         var rooms = new PropertyCatalogJdbcAdapter(jdbcTemplate).findRooms(AccommodationId.HOTEL_RURAL);
 
         assertThat(rooms).singleElement().satisfies(room -> {
+            assertThat(room.name()).isEqualTo("Azul");
             assertThat(room.listedAsAvailable()).isTrue();
             assertThat(room.rates()).singleElement().satisfies(rate -> {
                 assertThat(rate.season()).isEqualTo(CatalogSeason.ALTA);
@@ -50,6 +51,7 @@ class PropertyCatalogAdapterTest {
             RowMapper<?> mapper) throws SQLException {
         ResultSet resultSet = mock(ResultSet.class);
         when(resultSet.getInt("id")).thenReturn(101);
+        when(resultSet.getString("nombre")).thenReturn("Azul");
         when(resultSet.getBoolean("disponible")).thenReturn(true);
         when(resultSet.getString("tipo")).thenReturn("Doble");
         when(resultSet.getBoolean("permite_cama_supletoria")).thenReturn(true);

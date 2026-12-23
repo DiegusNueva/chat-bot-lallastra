@@ -169,7 +169,8 @@ public final class AnswerKnowledgeQuestionUseCase {
     }
 
     private String formatRoomEvidence(CatalogRoom room) {
-        return new StringBuilder("Type: ").append(room.type())
+        return new StringBuilder("Name: ").append(room.name())
+                .append("; type: ").append(room.type())
                 .append("; extra bed permitted: ").append(room.permitsExtraBed())
                 .append("; rates: ")
                 .append(room.rates().stream()
@@ -184,7 +185,8 @@ public final class AnswerKnowledgeQuestionUseCase {
     }
 
     private String formatApartmentEvidence(CatalogApartment apartment) {
-        return new StringBuilder("Capacity: ").append(apartment.capacity())
+        return new StringBuilder("Name: ").append(apartment.name())
+                .append("; capacity: ").append(apartment.capacity())
                 .append("; extra bed permitted: ").append(apartment.permitsExtraBed())
                 .append("; rates: ")
                 .append(apartment.rates().stream()

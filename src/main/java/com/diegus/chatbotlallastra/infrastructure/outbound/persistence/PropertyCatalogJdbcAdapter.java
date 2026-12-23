@@ -52,26 +52,27 @@ public final class PropertyCatalogJdbcAdapter implements PropertyCatalogPort {
             return List.of();
         }
         List<RoomRow> rows = jdbcTemplate.query("""
-                SELECT h.id, h.disponible, h.tipo, h.permite_cama_supletoria,
+                SELECT h.id, h.nombre, h.disponible, h.tipo, h.permite_cama_supletoria,
                        p.temporada, p.precio_base, p.cama_supletoria
                 FROM habitacion h
                 LEFT JOIN precio_habitacion p ON p.habitacion_id = h.id
                 ORDER BY h.id, p.temporada
-                """, (rs, rowNum) -> new RoomRow(rs.getInt("id"), rs.getBoolean("disponible"),
-                        rs.getString("tipo"), rs.getBoolean("permite_cama_supletoria"),
-                        rs.getString("temporada"), rs.getBigDecimal("precio_base"),
+                """, (rs, rowNum) -> new RoomRow(rs.getInt("id"), rs.getString("nombre"),
+                        rs.getBoolean("disponible"), rs.getString("tipo"),
+                        rs.getBoolean("permite_cama_supletoria"), rs.getString("temporada"),
+                        rs.getBigDecimal("precio_base"),
                         rs.getBigDecimal("cama_supletoria")));
         Map<Integer, CatalogRoom> grouped = new LinkedHashMap<>();
         for (RoomRow row : rows) {
             CatalogRoom current = grouped.computeIfAbsent(row.id(),
-                    ignored -> new CatalogRoom(row.id(), row.available(), row.type(),
+                    ignored -> new CatalogRoom(row.id(), row.name(), row.available(), row.type(),
                             row.permitsExtraBed(), List.of()));
             if (row.season() != null) {
                 List<SeasonalRoomRate> rates = new ArrayList<>(current.rates());
                 rates.add(new SeasonalRoomRate(CatalogSeason.valueOf(row.season()),
                         row.basePrice(), row.extraBedSupplement()));
-                grouped.put(row.id(), new CatalogRoom(current.id(), current.listedAsAvailable(),
-                        current.type(), current.permitsExtraBed(), rates));
+                grouped.put(row.id(), new CatalogRoom(current.id(), current.name(),
+                        current.listedAsAvailable(), current.type(), current.permitsExtraBed(), rates));
             }
         }
         return List.copyOf(grouped.values());
@@ -83,26 +84,27 @@ public final class PropertyCatalogJdbcAdapter implements PropertyCatalogPort {
             return List.of();
         }
         List<ApartmentRow> rows = jdbcTemplate.query("""
-                SELECT a.id, a.capacidad, a.incremento_cuatro_personas,
+                SELECT a.id, aloj.nombre, a.capacidad, a.incremento_cuatro_personas,
                        a.permite_cama_supletoria, p.temporada, p.precio_noche
                 FROM apartamento a
+                JOIN alojamiento aloj ON aloj.id = a.id
                 LEFT JOIN precio_apartamento p ON p.apartamento_id = a.id
                 ORDER BY a.id, p.temporada
-                """, (rs, rowNum) -> new ApartmentRow(rs.getInt("id"), rs.getInt("capacidad"),
-                        rs.getBigDecimal("incremento_cuatro_personas"),
+                """, (rs, rowNum) -> new ApartmentRow(rs.getInt("id"), rs.getString("nombre"),
+                        rs.getInt("capacidad"), rs.getBigDecimal("incremento_cuatro_personas"),
                         rs.getBoolean("permite_cama_supletoria"), rs.getString("temporada"),
                         rs.getBigDecimal("precio_noche")));
         Map<Integer, CatalogApartment> apartments = new LinkedHashMap<>();
         for (ApartmentRow row : rows) {
             CatalogApartment current = apartments.computeIfAbsent(row.id(), ignored ->
-                    new CatalogApartment(row.id(), row.capacity(), row.fourGuestSupplement(),
+                    new CatalogApartment(row.id(), row.name(), row.capacity(), row.fourGuestSupplement(),
                             row.permitsExtraBed(), List.of()));
             if (row.season() != null) {
                 List<SeasonalApartmentRate> rates = new ArrayList<>(current.rates());
                 rates.add(new SeasonalApartmentRate(CatalogSeason.valueOf(row.season()),
                         row.nightlyPrice()));
-                apartments.put(row.id(), new CatalogApartment(current.id(), current.capacity(),
-                        current.fourGuestSupplement(), current.permitsExtraBed(), rates));
+                apartments.put(row.id(), new CatalogApartment(current.id(), current.name(),
+                        current.capacity(), current.fourGuestSupplement(), current.permitsExtraBed(), rates));
             }
         }
         return List.copyOf(apartments.values());
@@ -110,6 +112,7 @@ public final class PropertyCatalogJdbcAdapter implements PropertyCatalogPort {
 
     private record RoomRow(
             int id,
+            String name,
             boolean available,
             String type,
             boolean permitsExtraBed,
@@ -120,6 +123,7 @@ public final class PropertyCatalogJdbcAdapter implements PropertyCatalogPort {
 
     private record ApartmentRow(
             int id,
+            String name,
             int capacity,
             java.math.BigDecimal fourGuestSupplement,
             boolean permitsExtraBed,
