@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -26,6 +27,10 @@ import java.util.concurrent.atomic.AtomicLong;
 
 final class McpAvailabilityClient {
     private static final String PROTOCOL_VERSION = "2025-03-26";
+    private static final List<String> REQUIRED_FIELDS =
+            List.of("checkIn", "checkOut", "adults", "accommodationType");
+    private static final Set<String> SUPPORTED_FIELDS =
+            Set.of("checkIn", "checkOut", "adults", "accommodationType", "childrenAges");
     private static final AtomicLong REQUEST_IDS = new AtomicLong();
 
     private final HttpClient httpClient;
@@ -161,7 +166,7 @@ final class McpAvailabilityClient {
                 }
             });
         }
-        if (!required.containsAll(List.of("checkIn", "checkOut", "adults", "accommodationType"))) {
+        if (!required.containsAll(REQUIRED_FIELDS)) {
             return null;
         }
         boolean childrenSupported = properties.has("childrenAges")
@@ -171,8 +176,7 @@ final class McpAvailabilityClient {
             return null;
         }
         if (required.stream().anyMatch(field ->
-                !List.of("checkIn", "checkOut", "adults", "accommodationType", "childrenAges")
-                        .contains(field))) {
+                !SUPPORTED_FIELDS.contains(field))) {
             return null;
         }
         return new ToolCapability(name, childrenSupported, childrenRequired);

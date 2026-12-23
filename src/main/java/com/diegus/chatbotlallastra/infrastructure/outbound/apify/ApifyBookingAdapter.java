@@ -59,7 +59,7 @@ public final class ApifyBookingAdapter implements AvailabilityPort {
 
     @Override
     public AvailabilityResult checkAvailability(AvailabilityQuery query) {
-        if (!enabled) {
+        if (!enabled || properties == null) {
             throw AvailabilitySourceException.disabled();
         }
         try {
@@ -87,6 +87,9 @@ public final class ApifyBookingAdapter implements AvailabilityPort {
                 throw AvailabilitySourceException.failure();
             }
             JsonNode payload = objectMapper.readTree(response.body());
+            if (payload == null) {
+                throw AvailabilitySourceException.failure();
+            }
             if (payload.isArray()) {
                 if (payload.isEmpty()) {
                     throw AvailabilitySourceException.failure();
@@ -94,8 +97,6 @@ public final class ApifyBookingAdapter implements AvailabilityPort {
                 payload = payload.get(0);
             }
             return AvailabilityPayloadMapper.normalize(payload, SourceType.BOOKING_APIFY);
-        } catch (AvailabilitySourceException exception) {
-            throw exception;
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw AvailabilitySourceException.timeout();
