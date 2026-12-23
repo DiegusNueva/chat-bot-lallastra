@@ -18,6 +18,14 @@ export class AppComponent {
     this.state.send();
   }
 
+  sendOnEnter(event: Event): void {
+    if (!(event instanceof KeyboardEvent) || event.shiftKey) {
+      return;
+    }
+    event.preventDefault();
+    this.send();
+  }
+
   selectLanguage(language: string): void {
     this.state.setLanguage(language as Language);
   }

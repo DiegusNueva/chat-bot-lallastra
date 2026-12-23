@@ -25,4 +25,27 @@ describe('AppComponent', () => {
       'Nueva conversación',
     );
   });
+
+  it('sends on Enter and keeps Shift+Enter available for new lines', () => {
+    const component = fixture.componentInstance;
+    const send = vi.spyOn(component, 'send');
+    const textarea = fixture.nativeElement.querySelector('textarea#message') as HTMLTextAreaElement;
+
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    textarea.dispatchEvent(enter);
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(enter.defaultPrevented).toBe(true);
+
+    const shiftEnter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    textarea.dispatchEvent(shiftEnter);
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(shiftEnter.defaultPrevented).toBe(false);
+  });
 });
