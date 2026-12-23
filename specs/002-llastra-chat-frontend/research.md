@@ -72,11 +72,12 @@ as out of scope.
 
 **Decision**: Keep only frontend chrome strings—labels, loading text, validation, error, retry,
 and new-conversation text—in a small Spanish/English dictionary. Never translate backend
-answer text or privacy-notice content in the frontend.
+answer text. When the backend returns the configured bilingual privacy notice, display only
+the segment matching the selected language without rewriting its policy content.
 
-**Rationale**: The backend owns assistant language and policy wording. A bounded dictionary
-supports the required states without adding a translation service or altering authoritative
-content.
+**Rationale**: The backend owns assistant language and policy wording. Selecting an existing
+language segment keeps the authoritative notice intact without adding a translation service
+or altering its meaning.
 
 **Alternatives considered**: Client-side machine translation was rejected because it could
 alter safety, privacy, or factual meaning.

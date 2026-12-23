@@ -39,7 +39,8 @@ metadata.
    leaves it unspecified.
 4. **Given** the assistant returns sources, grounding/fallback status, and a privacy notice,
    **When** the response is displayed, **Then** those values are visible and understandable
-   without exposing internal provider details.
+   without exposing internal provider details, and only the selected language of a bilingual
+   privacy notice is shown.
 
 ---
 
@@ -101,7 +102,7 @@ verify loading, error, preserved text, and manual retry behavior.
 - If a response contains no sources, the frontend still displays the answer and its grounded
   or fallback status without inventing attribution.
 - If the response is marked as a fallback, the frontend labels it clearly and displays the
-  returned privacy notice.
+  returned privacy notice in the selected language.
 - If the guest changes accommodation between messages, only the new selection is applied to
   later requests.
 - If the guest selects "New conversation" while no request is active, the action still
@@ -131,7 +132,9 @@ verify loading, error, preserved text, and manual retry behavior.
   duplicate submissions while that request is active.
 - **FR-008**: The frontend MUST display the assistant answer, consulted sources, grounded or
   fallback status, and the privacy notice returned by the backend, including its text,
-  version, and link.
+  version, and link. When the returned notice contains both supported languages, only the
+  segment matching the selected language MUST be displayed; the frontend MUST NOT translate
+  or rewrite the notice.
 - **FR-009**: The frontend MUST handle standardized backend errors and display localized,
   user-safe messages without stack traces, internal exception details, secrets, or sensitive
   values.
@@ -188,7 +191,8 @@ verify loading, error, preserved text, and manual retry behavior.
 - **SC-001**: In usability tests, at least 95% of guests can submit a non-blank question
   and identify the assistant response without assistance.
 - **SC-002**: 100% of successful assistant responses display the answer, grounding/fallback
-  status, and privacy notice (text, version, link) returned by the backend.
+  status, and the privacy notice (selected-language text, version, link) returned by the
+  backend.
 - **SC-003**: 100% of simulated backend failures display a localized safe error, preserve
   the typed message, and expose a manual retry action without an automatic resend.
 - **SC-004**: 100% of repeated-page-load tests reuse the stored session for the active

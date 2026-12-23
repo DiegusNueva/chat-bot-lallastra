@@ -57,4 +57,6 @@ explicit and manual.
 - No browser code receives or stores provider credentials.
 - No browser code contacts Mister Plan, Booking, Apify, AI providers, or MCP endpoints.
 - The backend remains authoritative for assistant language, sources, grounding, fallback,
-  confirmation, and privacy-notice content.
+  confirmation, and privacy-notice content. If the returned notice contains both supported
+  languages, the frontend may display only the segment matching the selected language without
+  translating or rewriting it.
