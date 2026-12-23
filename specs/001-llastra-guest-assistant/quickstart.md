@@ -144,6 +144,22 @@ schema is committed. Only compatible read-only availability capabilities are map
 missing credential, disabled integration, or absent/incompatible schema returns the configured
 contact fallback in phone, WhatsApp, email order.
 
+## Validate the local catalog mode
+
+Point `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD` to the existing PostgreSQL
+database used by `lallastra-pg`, and set both `BOOKING_MCP_ENABLED=false` and
+`MISTERPLAN_MCP_ENABLED=false`. On application startup, Flyway applies the catalog schema and
+seed migrations after the existing session and vector-store migrations. No Booking or Mister
+Plan credentials are needed for catalog questions.
+
+Verify that catalog-backed answers cite `property-catalog` and can report persisted
+accommodation details, room base rates, apartment nightly rates, and supplements separately.
+For a date-specific price query without a season mapping, the answer must show rates by season
+without choosing one. It must not report a room's static `disponible` value as stay-date
+availability or combine stored prices and supplements into a guest-specific total. Availability
+for requested dates still requires an enabled operational source; otherwise the assistant uses
+the configured safe fallback.
+
 ## Build and tests
 
 On Windows PowerShell:
@@ -277,3 +293,7 @@ response, including a controlled fallback, includes the same notice metadata.
     and privacy-safe discrepancy logs.
 11. **Website refresh**: Verify the initial ingestion and that the configured scheduler
     attempts a refresh at least once every 24 hours, as required by SC-015.
+12. **Local catalog mode**: With both booking integrations disabled, verify migration and seed
+    application to the existing PostgreSQL database, catalog-source attribution, seasonal
+    rates, the absence of date-based claims from static room status, and separate (uncombined)
+    supplement values, as required by SC-016.

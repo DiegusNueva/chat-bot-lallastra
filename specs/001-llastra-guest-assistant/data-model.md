@@ -74,6 +74,28 @@ Accommodation identities are stable and are used to scope source retrieval and a
 queries. The API maps the public values `hotel-rural` and `apartamentos` to these domain
 identifiers.
 
+### Persisted Property Catalog
+
+The read-only catalog is stored in the shared PostgreSQL database and queried through a JDBC
+outbound adapter. The domain/application boundary uses immutable Java records; SQL table names
+and row mappings remain in infrastructure.
+
+| Table / concept | Fields | Rules |
+|---|---|---|
+| `alojamiento` / Accommodation record | `id` integer PK, `nombre` string, `descripcion` string | Parent record for either a Hotel or Apartment |
+| `hotel` / Hotel record | `id` integer PK/FK to `alojamiento.id` | One subtype record for the hotel accommodation |
+| `habitacion` / Room record | `id` integer PK, `disponible` boolean, `tipo` string, `hotel_id` FK, `permite_cama_supletoria` boolean | `disponible` is static catalog data, not date-specific occupancy |
+| `precio_habitacion` / Room seasonal rate | `habitacion_id` FK, `temporada`, `precio_base` decimal, `cama_supletoria` decimal | One row per room and season; `temporada` is `ALTA`, `MEDIA`, or `BAJA`; amounts are non-negative |
+| `apartamento` / Apartment record | `id` integer PK/FK to `alojamiento.id`, `capacidad` positive integer, `incremento_cuatro_personas` decimal, `permite_cama_supletoria` boolean | One subtype record per apartment |
+| `precio_apartamento` / Apartment seasonal rate | `apartamento_id` FK, `temporada`, `precio_noche` decimal | One row per apartment and season; `temporada` is `ALTA`, `MEDIA`, or `BAJA`; amount is non-negative |
+
+Seeded IDs and values are fixed by the supplied dataset. Catalog results use the
+`property-catalog` source attribution. Room base rates, apartment nightly rates, and
+supplements are returned separately. Since there is no season-to-date calendar or pricing
+formula, the catalog must not assign a season to requested dates or calculate a combined
+guest-specific total. Static `habitacion.disponible` must not be reported as availability
+for a requested stay.
+
 ### CuratedKnowledgeDocument
 
 An indexed text passage extracted from an allowlisted official website page.
@@ -129,8 +151,8 @@ Booking result cannot overwrite a contradictory Mister Plan result.
 
 ### SourceAttribution and GuestReply
 
-`SourceAttribution` records a source category (`WEB`, `MISTER_PLAN`, `BOOKING_OFFICIAL`,
-`BOOKING_APIFY`, or `FALLBACK`),
+`SourceAttribution` records a source category (`WEB`, `PROPERTY_CATALOG`, `MISTER_PLAN`,
+`BOOKING_OFFICIAL`, `BOOKING_APIFY`, or `FALLBACK`),
 optional guest-safe label/reference, and internal outcome. `GuestReply` combines localized
 text, source attributions, `grounded`, and `fallback` flags. Internal logs may record source,
 outcome, duration, and correlation ID, but not message text, session ID, personal data, or
@@ -142,6 +164,9 @@ credentials.
   not own or persist an append-only message history.
 - A `GuestReply` may cite zero or more `SourceAttribution` values.
 - A `CuratedKnowledgeDocument` belongs to one `Accommodation`.
+- A Hotel `Accommodation` has a `hotel` subtype and contains many `habitacion` records;
+  room prices are keyed by room and season. An Apartment `Accommodation` has an
+  `apartamento` subtype with one seasonal-price row per season.
 - An `AvailabilityQuery` targets one `Accommodation` and may yield one result per operational
   source.
 - A newly received session is created on first valid chat turn. Each successful/controlled
@@ -159,6 +184,9 @@ credentials.
 - `adults` must be positive and within a configurable operational maximum; supplied
   `childrenAges` values must be valid non-negative ages.
 - User-supplied values cannot select a web URL or MCP tool name.
+- Catalog questions use fixed parameterized reads. If no configured season calendar maps
+  requested dates to a season, show stored rates by season without claiming which rate
+  applies; display supplements separately until application rules are specified.
 - Only dynamically discovered read-only MCP availability capabilities or the read-only Apify
   adapter may be called. A failed, timed-out, empty, incompatible, or ambiguous source result
   cannot be translated into confirmed availability.

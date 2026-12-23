@@ -1,20 +1,22 @@
 # Implementation Plan: La Llastra AI Guest Assistant
 
-**Branch**: `001-llastra-guest-assistant` | **Date**: 2026-12-22 | **Spec**: [spec.md](spec.md)
+**Branch**: `001-llastra-guest-assistant` | **Date**: 2026-12-23 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `/specs/001-llastra-guest-assistant/spec.md`
 
 ## Summary
 
 Build a Java 25 guest-support API for the Hotel Rural and Apartamentos. A versioned REST
-endpoint will route conversational requests to curated website RAG, read-only MCP
-availability lookups, or both. The design keeps the domain provider-agnostic behind
-hexagonal ports, persists minimum session context for 30 days after the latest activity with
-sliding expiration, and degrades safely
-when a source is unavailable. Spring AI adapters support local Ollama or production OpenAI
-for chat and embeddings. PostgreSQL stores minimal session context through JDBC; PGVector is
+endpoint routes conversational requests to curated website RAG, read-only MCP availability
+lookups, or both. When Booking and Mister Plan are both disabled, a JDBC catalog adapter reads
+the seeded accommodation, room, apartment, capacity, and seasonal-price records from the
+existing PostgreSQL database; it never treats static room status as date-specific availability
+or calculates totals from undefined supplements. Hexagonal ports keep the domain
+provider-agnostic, session context is retained for 30 days after the latest activity, and
+unavailable sources degrade safely. Spring AI adapters support local Ollama or production
+OpenAI. PostgreSQL stores the catalog and minimal session context through JDBC; PGVector is
 used exclusively for RAG vector search. Configured accommodation website content is ingested
-initially and refreshed on a daily schedule.
+initially and refreshed daily.
 
 ## Technical Context
 
@@ -36,12 +38,15 @@ types remain in outbound infrastructure adapters. Both embedding providers use a
 768-dimensional vector size: Ollama's selected embedding model uses that size, and the OpenAI
 embedding adapter requests the same output dimension so the shared PGVector schema is stable.
 
-**Storage**: PostgreSQL with pgvector extension. Persist only the minimum session context
-needed for continuity (accommodation, dates, guest counts/ages, language) and source attribution
-needed for audit through JDBC; do not retain raw message history, secrets, API keys, or unnecessary
-sensitive personal data. PGVector is used exclusively for RAG vector storage and retrieval, not
-for conversation history or session persistence. Spring AI MUST NOT serialize or persist the
-complete conversation history as session events. Set `lastActivityAt` on each session interaction and compute expiry as
+**Storage**: PostgreSQL with pgvector extension. Use JDBC for the read-only lodging catalog,
+minimum session context (accommodation, dates, guest counts/ages, language), and source
+attribution needed for audit. Add Flyway migrations after the existing V1/V2 migrations for
+catalog schema and the supplied seed data; migrations apply to the existing configured
+`lallastra-pg` database without dropping or recreating existing session or vector tables.
+Do not retain raw message history, secrets, API keys, or unnecessary sensitive personal data.
+PGVector is used exclusively for RAG vector storage and retrieval, not for conversation
+history or session persistence. Spring AI MUST NOT serialize or persist the complete
+conversation history as session events. Set `lastActivityAt` on each session interaction and compute expiry as
 `lastActivityAt + 30 days` (sliding expiration). An expired session is unavailable even if the
 cleanup job has not run; reusing its `sessionId` creates an empty context. A scheduled cleanup
 job runs at least daily and deletes sessions inactive for more than 30 days and their associated
@@ -164,7 +169,8 @@ Discover MCP capabilities at runtime with `tools/list`; map only read-only avail
 capabilities to the application port, without hardcoded vendor tool names or schemas. The
 logical request contract is `checkIn`, `checkOut`, `adults`, optional `childrenAges`, and
 `accommodationType` (`hotel-rural` or `apartamentos`). Missing or incompatible Mister Plan schemas,
-required Mister Plan credentials, or disabled Mister Plan produces the configured contact fallback.
+required Mister Plan credentials, or disabled Mister Plan produces the configured contact fallback
+for date-specific availability queries.
 A failed/disabled Booking source must not block a valid Mister Plan result; if Mister Plan fails or
 times out, return fallback even when Booking/Apify responds. Mister Plan remains authoritative; record
 source discrepancies without secrets or PII. Apply the C1
@@ -186,6 +192,20 @@ has a direct unit test for mapping and omission behavior, and configuration-bind
 environment-backed values, empty defaults, and partial configuration. Production configuration
 rejects an empty contact set at startup, while local/test configuration logs a warning.
 
+**Local Property Catalog**: Reuse the configured Spring datasource and Flyway-managed
+PostgreSQL database. When both `BOOKING_MCP_ENABLED` and `MISTERPLAN_MCP_ENABLED` are false,
+route questions answerable from the supplied property records to a read-only
+`PropertyCatalogPort` backed by fixed, parameterized JDBC queries. Add catalog schema and
+seed data in migrations following the existing V1/V2 migrations; seed the Hotel and three
+Apartments, seven rooms, and the seasonal rates exactly as supplied. Catalog answers are
+attributed as `property-catalog`; website RAG remains available for facts not represented in
+the catalog. A date-specific availability request without an enabled operational source uses
+the configured safe fallback; the catalog's `disponible` field is not a dated booking
+calendar. Return room base rates, apartment nightly rates, and stored supplements separately;
+do not select a season for dates without a configured calendar or compute a guest-specific
+total from undefined supplement rules. No catalog write/admin endpoint or LLM-generated SQL
+is in scope.
+
 **Scale/Scope**: One service serving two accommodations and one public chat endpoint. Traffic
 volume and horizontal-scaling targets are not specified; persistent sessions must work
 across service instances.
@@ -206,13 +226,13 @@ conversational-channel infrastructure.
 |---|---|---|
 | I. Stack and Runtime | Java 25, compatible stable Spring Boot, Maven Wrapper, Spring AI | PASS |
 | II. Hexagonal Architecture, SOLID and MVC | Pure Java domain; application use cases; separate inbound/outbound adapters; MVC only inbound REST | PASS |
-| III. AI, RAG and MCP | Curated RAG, Mister Plan first, Booking supplemental, grounded answers, bounded calls | PASS |
+| III. AI, RAG and MCP | Curated RAG, read-only catalog when both MCP sources are disabled, Mister Plan first when enabled, grounded answers, bounded calls | PASS |
 | IV. Code Style and API | Constructor-only injection, ArchUnit guard against field injection, records, `/api/v1/`, validation, RFC 7807 ProblemDetail through `@RestControllerAdvice` | PASS |
 | V. Errors and Observability | No internal error leakage; Actuator probes; structured privacy-safe logs | PASS |
 | VI. Testing and Quality | Unit tests, architecture rules and integration coverage for critical behavior | PASS |
 | VII. Security and Secrets | No committed credentials; environment/Secret configuration; input and prompt-injection safeguards | PASS |
 | VIII. Containers and Kubernetes | Non-root multi-stage image; health probes; non-sensitive config separate from secrets | PASS |
-| IX. SDD and Simplicity | Spec-first workflow; PostgreSQL/JDBC reuse; no ORM or unnecessary abstraction | PASS |
+| IX. SDD and Simplicity | Spec-first workflow; reuse the existing PostgreSQL/JDBC/Flyway setup; no ORM or unnecessary abstraction | PASS |
 
 No constitutional violations or exceptions are required.
 
@@ -281,12 +301,16 @@ and Actuator-backed liveness/readiness probes.
 framework-free business models and outbound ports in `domain`, use cases and inbound ports
 in `application`, and place Spring MVC, Spring AI, MCP, RAG, JDBC, and configuration code in
 separate infrastructure adapters. The future Angular application is not introduced here.
+The catalog adapter shares the existing PostgreSQL datasource and owns no separate service or
+database.
 
 **Evaluation Fixtures**: Store fixed source snippets and the 60 expected query/answer cases in
 `src/test/resources/evaluation/rag-eval-corpus.json`, with stable source IDs rather than
 hardcoded business URLs. Store adversarial inputs separately in
 `src/test/resources/evaluation/security-prompts.json`. Pin the capture date and provenance IDs
-in the fixtures; tests must not fetch the live accommodation websites.
+in the fixtures; tests must not fetch the live accommodation websites. Deterministic catalog
+tests cover SC-016, including property-catalog attribution, seasonal rates, and safe handling
+of date-specific availability and uncalculated supplements.
 
 ## Complexity Tracking
 

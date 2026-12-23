@@ -136,6 +136,33 @@
   - https://docs.spring.io/spring-ai/reference/integrations/vector-stores/pgvector.html
   - https://docs.spring.io/spring-ai/reference/integrations/stores/session-jdbc.html
 
+### Read-only lodging catalog and seasonal rates
+
+- **Decision**: Add application-owned relational tables for accommodation identity, hotel
+  rooms, apartments, and each unit's seasonal prices through Flyway. Seed the supplied
+  reference records in a one-time migration after the existing V1/V2 migrations. Query them
+  through a dedicated JDBC outbound adapter with fixed, parameterized SQL; do not expose
+  catalog mutations or generate SQL from guest text. Activate this catalog route when both
+  Booking and Mister Plan are disabled, while retaining website RAG for facts outside the
+  catalog.
+- **Rationale**: The repository already configures one PostgreSQL datasource, Flyway, and
+  JDBC, and the spec requires the persisted data to be a safe read-only fallback for that
+  mode. Versioned migrations apply the schema and seed deterministically to the existing
+  database without reinitializing the session tables or PGVector index. Parameterized
+  queries keep user wording out of SQL.
+- **Alternatives considered**: A separate database/service or an ORM-managed catalog were
+  rejected because the dataset is small and the existing PostgreSQL/JDBC setup suffices.
+  Treating `habitacion.disponible` as date-based availability was rejected because no
+  reservation or occupancy calendar exists. Inferring seasonal date ranges or combining
+  supplements into totals was rejected because the spec supplies neither rule.
+- **Sources**:
+  - Existing repository setup: `src/main/resources/application.properties`,
+    `src/main/resources/db/migration/V1__create_session_schema.sql`, and
+    `V2__create_pgvector_schema.sql`.
+  - Spring JDBC reference: https://docs.spring.io/spring-framework/reference/data-access/jdbc.html
+  - Spring Boot database initialization: https://docs.spring.io/spring-boot/how-to/data-initialization.html
+  - PostgreSQL constraints: https://www.postgresql.org/docs/current/ddl-constraints.html
+
 ## Resolved Planning Assumptions
 
 - No throughput SLA is specified. Use the specified environment-configurable limits: 2-second

@@ -21,6 +21,12 @@
 - Q: How should external booking integrations and business website integrations be configured and discovered? → A: Configure endpoints, credentials, enablement flags, booking source selection, and websites externally; discover external capabilities dynamically at runtime and map only read-only availability capabilities. Mister Plan takes precedence in a discrepancy. Missing or incompatible schemas, missing credentials, disabled integrations, or timeouts degrade to configured contact options without performing reservation operations or logging secrets/PII.
 - Q: How often must the indexed hotel and apartment website content be refreshed after its initial ingestion? → A: Refresh daily.
 
+### Session 2026-12-23
+
+- Q: Cuando BOOKING_MCP_ENABLED=false y MISTERPLAN_MCP_ENABLED=false, ¿qué tipo de consultas debe contestar el servicio desde lallastra-pg? → A: Usar la base de datos para datos del alojamiento, habitaciones/apartamentos y precios por temporada, pero no confirmar disponibilidad para fechas concretas.
+- Q: Si el huésped pregunta el precio para unas fechas, pero la base de datos solo tiene las temporadas ALTA, MEDIA y BAJA sin indicar sus rangos de fechas, ¿qué debe responder el servicio? → A: Mostrar los precios disponibles separados por temporada y aclarar que no se puede asociar una temporada a esas fechas.
+- Q: ¿Debe el servicio calcular un precio total según el número de huéspedes y el uso de cama supletoria, o limitarse a mostrar los precios y suplementos tal como están guardados? → A: Mostrar el precio base/de noche y los suplementos por separado, sin sumarlos en un total hasta que se definan sus reglas de aplicación.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Ask a question and receive a grounded answer (Priority: P1)
@@ -185,7 +191,7 @@ sensitive data.
 - **FR-007**: The system MUST ask for clarification when a question cannot be reliably attributed to
   one of the accommodations.
 - **FR-008**: The system MUST query Mister Plan as the primary operational availability source when a
-  complete query is provided.
+  complete query is provided and Mister Plan is enabled.
 - **FR-009**: The official Booking integration MUST be the primary Booking source. The configuration
   MUST support selecting official Booking, an optional supplementary third-party connector, or both,
   with official Booking as the default. The response MUST attribute whether official Booking or the
@@ -322,6 +328,17 @@ sensitive data.
   contain the bilingual normative notice from FR-024. Missing or invalid notice configuration MUST
   fail startup with an actionable error. The service is responsible for delivering the notice; the
   future web client only displays it.
+- **FR-042**: When both `BOOKING_MCP_ENABLED` and `MISTERPLAN_MCP_ENABLED` are false, the system MUST
+  use the persisted accommodation, room, apartment, capacity, extra-bed, and seasonal-price data as
+  a read-only source for questions answerable from those fields. It MUST NOT use the persisted
+  `habitacion.disponible` flag or other static catalog data to confirm availability for requested
+  dates.
+- **FR-043**: If a guest asks for a price for specific dates and no configured rule maps those dates
+  to `ALTA`, `MEDIA`, or `BAJA`, the system MUST show the persisted prices by season and state that
+  it cannot determine which season applies to those dates.
+- **FR-044**: When answering from persisted prices, the system MUST show base/nightly prices and
+  stored supplements separately. It MUST NOT calculate a combined total based on guest count or
+  extra-bed use until rules defining when those supplements apply are provided.
 
 ## Out of Scope (First Release)
 
@@ -416,6 +433,10 @@ sensitive data.
   configuration, and that configuration overrides are reflected in the response.
 - **SC-015**: Tests MUST verify that website ingestion performs an initial ingestion and is configured
   to attempt a refresh at least once every 24 hours.
+- **SC-016**: With both booking integrations disabled, tests MUST verify that persisted property and
+  seasonal-price facts are used, static room status is never reported as date-specific availability,
+  dates without a configured season mapping return prices by season without assigning one to the
+  dates, and stored supplements are not combined into a total.
 
 ## Assumptions
 

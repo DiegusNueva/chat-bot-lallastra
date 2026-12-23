@@ -120,7 +120,7 @@ components:
           description: Concise, guest-facing answer in Spanish or English.
         sources:
           type: array
-          description: Guest-safe source categories used for the answer; excludes internal tool details and credentials.
+          description: Guest-safe source categories used for the answer, including the read-only local catalog; excludes internal tool details and credentials.
           items:
             $ref: "#/components/schemas/SourceAttribution"
         grounded:
@@ -168,6 +168,7 @@ components:
             - web
             - mister-plan
             - booking
+            - property-catalog
             - fallback
         label:
           type: string
