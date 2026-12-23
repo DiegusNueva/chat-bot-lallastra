@@ -97,10 +97,14 @@ public final class SpringAiChatAdapter implements ChatModelPort {
     }
 
     private String answerText(ChatResponse response, String emptyAnswerMessage) {
-        if (response == null || response.getResult() == null || response.getResult().getOutput() == null) {
+        if (response == null) {
             throw new IllegalStateException(emptyAnswerMessage);
         }
-        String answer = response.getResult().getOutput().getText();
+        var result = response.getResult();
+        if (result == null) {
+            throw new IllegalStateException(emptyAnswerMessage);
+        }
+        String answer = result.getOutput().getText();
         if (answer == null || answer.isBlank()) {
             throw new IllegalStateException(emptyAnswerMessage);
         }

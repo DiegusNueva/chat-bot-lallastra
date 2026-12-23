@@ -1,0 +1,9 @@
+{
+  "properties": [
+    {
+      "name": "spring.ai.model.decision",
+      "type": "java.lang.String",
+      "description": "Selects the Spring AI decision model provider, or none to disable it."
+    }
+  ]
+}

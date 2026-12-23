@@ -243,9 +243,11 @@ final class McpAvailabilityClient {
                     .POST(HttpRequest.BodyPublishers.ofString(body));
             headers.forEach(request::header);
             if (sessionId != null && !sessionId.isBlank()) {
+                //noinspection HttpHeaderInspection
                 request.header(SESSION_ID_HEADER, sessionId);
             }
             if (initialized) {
+                //noinspection HttpHeaderInspection
                 request.header(PROTOCOL_VERSION_HEADER, PROTOCOL_VERSION);
             }
             CompletableFuture<HttpResponse<String>> pending =
