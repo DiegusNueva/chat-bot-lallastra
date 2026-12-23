@@ -3,8 +3,11 @@
 .vscode/
 target/
 build/
+Dockerfile*
+.dockerignore
 *.log
 *.log.*
+coverage/
 .env
 .env.*
 !.env.example
