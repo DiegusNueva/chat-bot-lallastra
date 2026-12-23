@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AppComponent } from './app.component';
 
@@ -28,14 +28,17 @@ describe('AppComponent', () => {
 
   it('sends on Enter and keeps Shift+Enter available for new lines', () => {
     const component = fixture.componentInstance;
-    const send = vi.spyOn(component, 'send');
+    const send = vi.spyOn(component.state, 'send').mockImplementation(() => undefined);
+    component.state.setDraft('Hola');
     const textarea = fixture.nativeElement.querySelector('textarea#message') as HTMLTextAreaElement;
+    textarea.focus();
 
     const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     textarea.dispatchEvent(enter);
 
     expect(send).toHaveBeenCalledOnce();
     expect(enter.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(textarea);
 
     const shiftEnter = new KeyboardEvent('keydown', {
       key: 'Enter',
@@ -47,6 +50,45 @@ describe('AppComponent', () => {
 
     expect(send).toHaveBeenCalledOnce();
     expect(shiftEnter.defaultPrevented).toBe(false);
+  });
+
+  it('returns focus to the message input after submitting with the send button', () => {
+    const send = vi.spyOn(fixture.componentInstance.state, 'send').mockImplementation(() => undefined);
+    const textarea = fixture.nativeElement.querySelector('textarea#message') as HTMLTextAreaElement;
+    const button = fixture.nativeElement.querySelector(
+      'button.send-button',
+    ) as HTMLButtonElement;
+
+    fixture.componentInstance.state.setDraft('Hola');
+    fixture.detectChanges();
+    button.click();
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(textarea);
+  });
+
+  it('restores focus after the assistant response enables the input again', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const textarea = fixture.nativeElement.querySelector('textarea#message') as HTMLTextAreaElement;
+    const button = fixture.nativeElement.querySelector(
+      'button.send-button',
+    ) as HTMLButtonElement;
+
+    fixture.componentInstance.state.setDraft('Hola');
+    fixture.detectChanges();
+    button.click();
+    fixture.detectChanges();
+
+    const request = http.expectOne('/api/v1/chat');
+    request.flush({ answer: 'Respuesta', sources: [] });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(document.activeElement).toBe(textarea);
+    scrollTo.mockRestore();
+    http.verify();
   });
 
   it('shows a back-to-top button after scrolling and scrolls to the top when clicked', () => {

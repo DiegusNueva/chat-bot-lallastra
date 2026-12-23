@@ -1,7 +1,15 @@
 import { CommonModule } from '@angular/common';
-import { AfterViewChecked, Component, HostListener, inject } from '@angular/core';
+import {
+  AfterViewChecked,
+  Component,
+  ElementRef,
+  effect,
+  HostListener,
+  ViewChild,
+  inject,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Accommodation, Language } from './chat/chat.models';
+import { Accommodation, Language, RequestState } from './chat/chat.models';
 import { ChatStateService } from './chat/chat-state.service';
 
 @Component({
@@ -13,8 +21,20 @@ import { ChatStateService } from './chat/chat-state.service';
 })
 export class AppComponent implements AfterViewChecked {
   readonly state = inject(ChatStateService);
+  @ViewChild('messageInput') private messageInput?: ElementRef<HTMLTextAreaElement>;
   showScrollToTop = false;
   private renderedMessageCount = 0;
+  private previousRequestStatus: RequestState['status'] = 'idle';
+
+  constructor() {
+    effect(() => {
+      const requestStatus = this.state.requestState().status;
+      if (this.previousRequestStatus === 'loading' && requestStatus !== 'loading') {
+        setTimeout(() => this.focusMessageInput());
+      }
+      this.previousRequestStatus = requestStatus;
+    });
+  }
 
   ngAfterViewChecked(): void {
     const messageCount = this.state.messages().length;
@@ -30,6 +50,9 @@ export class AppComponent implements AfterViewChecked {
 
   send(): void {
     this.state.send();
+    if (this.state.requestState().status !== 'loading') {
+      this.focusMessageInput();
+    }
   }
 
   sendOnEnter(event: Event): void {
@@ -80,5 +103,12 @@ export class AppComponent implements AfterViewChecked {
       document.documentElement.scrollHeight,
     );
     window.scrollTo({ top: documentHeight, behavior: 'smooth' });
+  }
+
+  private focusMessageInput(): void {
+    const input = this.messageInput?.nativeElement;
+    if (input && !input.disabled) {
+      input.focus();
+    }
   }
 }
