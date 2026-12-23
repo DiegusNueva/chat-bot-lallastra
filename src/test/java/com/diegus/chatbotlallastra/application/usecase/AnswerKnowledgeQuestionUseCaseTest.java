@@ -21,6 +21,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -96,7 +97,7 @@ class AnswerKnowledgeQuestionUseCaseTest {
     }
 
     @Test
-    void answersCatalogPricesBySeasonAndKeepsSupplementsSeparate() {
+    void asksTheModelToTurnCatalogPricesIntoNaturalLanguage() {
         when(searchPort.search("¿Cuánto cuesta una habitación?", AccommodationId.HOTEL_RURAL))
                 .thenReturn(List.of());
         PropertyCatalogPort catalog = mock(PropertyCatalogPort.class);
@@ -108,16 +109,38 @@ class AnswerKnowledgeQuestionUseCaseTest {
                         CatalogSeason.ALTA, new java.math.BigDecimal("110.00"),
                         new java.math.BigDecimal("25.00"))))));
         when(catalog.findApartments(AccommodationId.HOTEL_RURAL)).thenReturn(List.of());
+        when(chatModel.generate(
+                eq("¿Cuánto cuesta una habitación?"), any(), eq(Locale.forLanguageTag("es"))))
+                .thenReturn("Las habitaciones dobles cuestan 110.00 EUR en temporada alta y el suplemento "
+                        + "de cama supletoria es de 25.00 EUR.");
         useCase = new AnswerKnowledgeQuestionUseCase(searchPort, chatModel, fallbackService, catalog);
 
         GuestReply reply = useCase.answer(
                 "¿Cuánto cuesta una habitación?", AccommodationId.HOTEL_RURAL, Locale.forLanguageTag("es"));
 
-        assertThat(reply.answer()).contains("110.00 EUR", "suplemento cama supletoria: 25.00 EUR");
-        assertThat(reply.answer()).contains("por temporada", "convertir fechas");
+        assertThat(reply.answer()).contains("110.00 EUR", "suplemento de cama supletoria");
         assertThat(reply.sources()).extracting(SourceAttribution::type)
                 .containsExactly(SourceType.PROPERTY_CATALOG);
         assertThat(reply.fallback()).isFalse();
-        org.mockito.Mockito.verifyNoInteractions(chatModel);
+        org.mockito.Mockito.verifyNoInteractions(searchPort);
+        org.mockito.Mockito.verify(chatModel).generate(
+                eq("¿Cuánto cuesta una habitación?"),
+                argThat(evidence -> evidence.size() == 1
+                        && evidence.getFirst().source().type() == SourceType.PROPERTY_CATALOG
+                        && evidence.getFirst().content().contains("ALTA base price 110.00 EUR")),
+                eq(Locale.forLanguageTag("es")));
+    }
+
+    @Test
+    void sendsConversationalMessagesToTheModelWithoutKnowledgeEvidence() {
+        when(chatModel.generate("Hola", List.of(), Locale.forLanguageTag("es")))
+                .thenReturn("Hola, ¿qué tal estás? Estoy aquí para ayudarte con La Llastra.");
+
+        GuestReply reply = useCase.answerConversational("Hola", Locale.forLanguageTag("es"));
+
+        assertThat(reply.answer()).contains("qué tal");
+        assertThat(reply.grounded()).isFalse();
+        assertThat(reply.fallback()).isFalse();
+        assertThat(reply.sources()).isEmpty();
     }
 }

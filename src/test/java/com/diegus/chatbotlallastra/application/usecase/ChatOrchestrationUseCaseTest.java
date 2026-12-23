@@ -55,8 +55,12 @@ class ChatOrchestrationUseCaseTest {
         when(classifier.classify("Is it available?", Locale.ENGLISH)).thenReturn(availabilityIntent);
         when(classifier.classify("Is breakfast included and is it available?", Locale.ENGLISH))
                 .thenReturn(mixedIntent);
+        when(classifier.classify("Hello", Locale.ENGLISH))
+                .thenReturn(intent(GuestIntent.Type.CONVERSATIONAL));
         when(classifier.classify("Maybe?", Locale.ENGLISH)).thenReturn(intent(GuestIntent.Type.UNCLEAR));
         when(knowledge.answer(anyString(), any(), any())).thenReturn(reply(SourceType.WEB));
+        when(knowledge.answerConversational("Hello", Locale.ENGLISH))
+                .thenReturn(new GuestReply("Hello, how are you?", List.of(), false, false));
         when(availability.checkAvailability(any(), any(), any(), any(), any(), any()))
                 .thenReturn(reply(SourceType.MISTER_PLAN));
         when(mixed.answer(anyString(), any(), any(), any(), any(), any(), any()))
@@ -73,10 +77,15 @@ class ChatOrchestrationUseCaseTest {
                 AccommodationId.HOTEL_RURAL, null, null, null, List.of(), Locale.ENGLISH).sources())
                 .extracting(SourceAttribution::type).containsExactly(SourceType.WEB, SourceType.MISTER_PLAN);
 
+        GuestReply conversational = orchestration.answer(sessionId, "Hello", null,
+                null, null, null, List.of(), Locale.ENGLISH);
+        assertThat(conversational.answer()).contains("how are you");
+
         GuestReply unclear = orchestration.answer(sessionId, "Maybe?", null,
                 null, null, null, List.of(), Locale.ENGLISH);
         assertThat(unclear.fallback()).isFalse();
         verify(knowledge, times(1)).answer(anyString(), any(), any());
+        verify(knowledge).answerConversational("Hello", Locale.ENGLISH);
         verify(availability, times(1)).checkAvailability(any(), any(), any(), any(), any(), any());
         verify(mixed, times(1)).answer(anyString(), any(), any(), any(), any(), any(), any());
     }

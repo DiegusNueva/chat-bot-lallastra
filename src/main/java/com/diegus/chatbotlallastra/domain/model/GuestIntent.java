@@ -39,6 +39,7 @@ public record GuestIntent(
         INFORMATION,
         AVAILABILITY,
         MIXED,
+        CONVERSATIONAL,
         UNCLEAR,
         OUT_OF_SCOPE
     }

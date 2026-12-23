@@ -55,16 +55,24 @@ public final class SpringAiChatAdapter implements ChatModelPort {
     @Override
     public String generate(String question, List<KnowledgeDocument> evidence, Locale language) {
         String context = evidence.stream()
-                .map(document -> "Source: " + document.source().label()
-                        + "\nReference: " + document.source().reference()
-                        + "\nEvidence: " + document.content())
+                .map(document -> {
+                    String reference = document.source().reference();
+                    return "Source type: " + document.source().type()
+                            + "\nSource: " + document.source().label()
+                            + (reference == null || reference.isBlank()
+                            ? "" : "\nReference: " + reference)
+                            + "\nEvidence: " + document.content();
+                })
                 .collect(Collectors.joining("\n\n"));
         String languageName = "es".equalsIgnoreCase(language.getLanguage()) ? "Spanish" : "English";
         Prompt prompt = new Prompt(List.of(
                 new SystemMessage(systemPrompt),
                 new UserMessage("Answer the guest's question in " + languageName
-                        + ". Use only the evidence below. If evidence does not answer the question, "
-                        + "say so briefly; do not infer missing facts.\n\nQuestion:\n" + question
+                        + ". For a greeting, thanks, farewell, or brief social exchange, reply"
+                        + " naturally and politely. Otherwise use only the evidence below. If"
+                        + " evidence does not answer the question, say so briefly; do not infer"
+                        + " missing facts. Do not expose the evidence format or internal source"
+                        + " names in your answer.\n\nQuestion:\n" + question
                         + "\n\nEvidence:\n" + context)));
         try {
             return CancelableCall.call(() -> {

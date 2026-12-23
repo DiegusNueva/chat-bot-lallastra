@@ -1,8 +1,13 @@
 package com.diegus.chatbotlallastra.application.usecase;
 
 import com.diegus.chatbotlallastra.domain.model.AccommodationId;
+import com.diegus.chatbotlallastra.domain.model.CatalogAccommodation;
+import com.diegus.chatbotlallastra.domain.model.CatalogApartment;
+import com.diegus.chatbotlallastra.domain.model.CatalogRoom;
 import com.diegus.chatbotlallastra.domain.model.GuestReply;
 import com.diegus.chatbotlallastra.domain.model.KnowledgeDocument;
+import com.diegus.chatbotlallastra.domain.model.SeasonalApartmentRate;
+import com.diegus.chatbotlallastra.domain.model.SeasonalRoomRate;
 import com.diegus.chatbotlallastra.domain.model.SourceAttribution;
 import com.diegus.chatbotlallastra.domain.model.SourceType;
 import com.diegus.chatbotlallastra.domain.port.out.ChatModelPort;
@@ -10,6 +15,7 @@ import com.diegus.chatbotlallastra.domain.port.out.KnowledgeSearchPort;
 import com.diegus.chatbotlallastra.domain.port.out.PropertyCatalogPort;
 
 import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -51,19 +57,19 @@ public final class AnswerKnowledgeQuestionUseCase {
             return clarification(language);
         }
         try {
-            GuestReply catalogReply = catalogReplyIfApplicable(question, accommodation, language);
-            if (catalogReply != null) {
-                return catalogReply;
+            List<KnowledgeDocument> evidence = new ArrayList<>();
+            boolean catalogQuestion = isCatalogQuestion(question);
+            if (catalogQuestion) {
+                evidence.addAll(catalogEvidence(accommodation, language));
             }
-
-            List<KnowledgeDocument> evidence = knowledgeSearch.search(question, accommodation).stream()
-                    .filter(document -> document.accommodation() == accommodation)
-                    .filter(document -> document.source().type() == SourceType.WEB)
-                    .toList();
+            if (!catalogQuestion || evidence.isEmpty()) {
+                evidence.addAll(knowledgeSearch.search(question, accommodation).stream()
+                        .filter(document -> document.accommodation() == accommodation)
+                        .filter(document -> document.source().type() == SourceType.WEB)
+                        .toList());
+            }
             if (evidence.isEmpty()) {
-                return Objects.requireNonNullElseGet(
-                        catalogReply(accommodation, language),
-                        () -> fallback(language));
+                return fallback(language);
             }
 
             String answer = chatModel.generate(question, evidence, language);
@@ -78,11 +84,20 @@ public final class AnswerKnowledgeQuestionUseCase {
         }
     }
 
-    private GuestReply catalogReplyIfApplicable(
-            String question,
-            AccommodationId accommodation,
-            Locale language) {
-        return isCatalogQuestion(question) ? catalogReply(accommodation, language) : null;
+    public GuestReply answerConversational(String message, Locale language) {
+        Objects.requireNonNull(language, "language must not be null");
+        if (message == null || message.isBlank()) {
+            throw new IllegalArgumentException("Message must not be blank");
+        }
+        try {
+            String answer = chatModel.generate(message, List.of(), language);
+            if (answer == null || answer.isBlank()) {
+                return fallback(language);
+            }
+            return new GuestReply(answer, List.of(), false, false);
+        } catch (RuntimeException exception) {
+            return fallback(language);
+        }
     }
 
     private boolean isCatalogQuestion(String question) {
@@ -99,51 +114,89 @@ public final class AnswerKnowledgeQuestionUseCase {
                 .anyMatch(normalized::contains);
     }
 
-    private GuestReply catalogReply(AccommodationId accommodation, Locale language) {
+    private List<KnowledgeDocument> catalogEvidence(AccommodationId accommodation, Locale language) {
         if (propertyCatalog == null) {
-            return null;
+            return List.of();
         }
         var catalogAccommodation = propertyCatalog.findAccommodation(accommodation);
         var rooms = propertyCatalog.findRooms(accommodation);
         var apartments = propertyCatalog.findApartments(accommodation);
         if (catalogAccommodation.isEmpty() || (rooms.isEmpty() && apartments.isEmpty())) {
-            return null;
+            return List.of();
         }
-        StringBuilder answer = new StringBuilder(catalogAccommodation.orElseThrow().description());
+
+        String content = formatCatalogEvidence(catalogAccommodation.orElseThrow(), rooms, apartments, language);
+        return List.of(new KnowledgeDocument(
+                "property-catalog-" + accommodation.name().toLowerCase(Locale.ROOT),
+                accommodation,
+                content,
+                new SourceAttribution(
+                        SourceType.PROPERTY_CATALOG,
+                        isSpanish(language) ? "Catálogo de alojamientos" : "Accommodation catalog",
+                        null)));
+    }
+
+    private String formatCatalogEvidence(
+            CatalogAccommodation accommodation,
+            List<CatalogRoom> rooms,
+            List<CatalogApartment> apartments,
+            Locale language) {
+        StringBuilder evidence = new StringBuilder()
+                .append("Accommodation: ").append(accommodation.name())
+                .append("\nDescription: ").append(accommodation.description());
         if (!rooms.isEmpty()) {
-            answer.append(isSpanish(language) ? " Habitaciones: " : " Rooms: ");
-            answer.append(rooms.stream()
-                    .map(room -> room.type() + " [" + room.rates().stream()
-                            .map(rate -> rate.season() + ": " + formatMoney(rate.basePrice())
-                                    + (isSpanish(language)
-                                    ? " EUR; suplemento cama supletoria: "
-                                    : " EUR; extra-bed supplement: ")
-                                    + formatMoney(rate.extraBedSupplement()) + " EUR")
-                            .collect(Collectors.joining(", ")) + "]")
-                    .collect(Collectors.joining("; ")));
+            evidence.append("\nRooms:");
+            rooms.stream()
+                    .map(this::formatRoomEvidence)
+                    .distinct()
+                    .forEach(line -> evidence.append("\n- ").append(line));
         }
         if (!apartments.isEmpty()) {
-            answer.append(isSpanish(language) ? " Apartamentos: " : " Apartments: ");
-            answer.append(apartments.stream()
-                    .map(apartment -> (isSpanish(language) ? "capacidad " : "capacity ")
-                            + apartment.capacity() + ": " + apartment.rates().stream()
-                            .map(rate -> rate.season() + ": " + formatMoney(rate.nightlyPrice())
-                                    + " EUR/noche")
-                            .collect(Collectors.joining(", "))
-                            + (isSpanish(language)
-                            ? "; suplemento para cuatro personas: "
-                            : "; four-person supplement: ")
-                            + formatMoney(apartment.fourGuestSupplement()) + " EUR")
-                    .collect(Collectors.joining("; ")));
+            evidence.append("\nApartments:");
+            apartments.stream()
+                    .map(this::formatApartmentEvidence)
+                    .distinct()
+                    .forEach(line -> evidence.append("\n- ").append(line));
         }
-        answer.append(isSpanish(language)
-                ? " Los precios se muestran por temporada. No hay una regla configurada para convertir"
-                        + " fechas como julio a una temporada ni para calcular un total del periodo."
-                        + " Los suplementos se muestran por separado."
-                : " Prices are listed by season. No rule is configured to map dates such as July"
-                        + " to a season or calculate a period total. Supplements are shown separately.");
-        return new GuestReply(answer.toString(), List.of(
-                new SourceAttribution(SourceType.PROPERTY_CATALOG, "property-catalog", null)), true, false);
+        evidence.append(isSpanish(language)
+                ? "\nCatalog rules: prices are listed by season; no rule is configured to map"
+                        + " calendar dates to a season or calculate a period total; supplements"
+                        + " must be shown separately."
+                : "\nCatalog rules: prices are listed by season; no rule is configured to map"
+                        + " calendar dates to a season or calculate a period total; supplements"
+                        + " must be shown separately.");
+        return evidence.toString();
+    }
+
+    private String formatRoomEvidence(CatalogRoom room) {
+        return new StringBuilder("Type: ").append(room.type())
+                .append("; extra bed permitted: ").append(room.permitsExtraBed())
+                .append("; rates: ")
+                .append(room.rates().stream()
+                        .map(this::formatRoomRate)
+                        .collect(Collectors.joining(", ")))
+                .toString();
+    }
+
+    private String formatRoomRate(SeasonalRoomRate rate) {
+        return rate.season() + " base price " + formatMoney(rate.basePrice())
+                + " EUR; extra-bed supplement " + formatMoney(rate.extraBedSupplement()) + " EUR";
+    }
+
+    private String formatApartmentEvidence(CatalogApartment apartment) {
+        return new StringBuilder("Capacity: ").append(apartment.capacity())
+                .append("; extra bed permitted: ").append(apartment.permitsExtraBed())
+                .append("; rates: ")
+                .append(apartment.rates().stream()
+                        .map(this::formatApartmentRate)
+                        .collect(Collectors.joining(", ")))
+                .append("; four-person supplement ")
+                .append(formatMoney(apartment.fourGuestSupplement())).append(" EUR")
+                .toString();
+    }
+
+    private String formatApartmentRate(SeasonalApartmentRate rate) {
+        return rate.season() + " nightly price " + formatMoney(rate.nightlyPrice()) + " EUR";
     }
 
     private String formatMoney(java.math.BigDecimal amount) {

@@ -37,6 +37,17 @@ class SpringAiIntentClassificationAdapterTest {
     }
 
     @Test
+    void recognizesBriefSocialMessagesAsConversational() {
+        ChatModelPort model = mock(ChatModelPort.class);
+
+        GuestIntent intent = adapter(model).classify("Hola", Locale.forLanguageTag("es"));
+
+        assertThat(intent.type()).isEqualTo(GuestIntent.Type.CONVERSATIONAL);
+        assertThat(intent.accommodation()).isNull();
+        verifyNoInteractions(model);
+    }
+
+    @Test
     void malformedOrUnknownModelOutputRequestsClarificationInsteadOfRouting() {
         ChatModelPort model = mock(ChatModelPort.class);
         when(model.generateStructured(anyString(), any())).thenReturn("""

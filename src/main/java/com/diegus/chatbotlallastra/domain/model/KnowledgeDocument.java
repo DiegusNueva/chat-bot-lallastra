@@ -17,8 +17,8 @@ public record KnowledgeDocument(
             throw new IllegalArgumentException("Knowledge document content must not be blank");
         }
         Objects.requireNonNull(source, "source must not be null");
-        if (source.type() != SourceType.WEB) {
-            throw new IllegalArgumentException("Knowledge documents must have a web source");
+        if (source.type() != SourceType.WEB && source.type() != SourceType.PROPERTY_CATALOG) {
+            throw new IllegalArgumentException("Knowledge documents must have a web or property-catalog source");
         }
     }
 }

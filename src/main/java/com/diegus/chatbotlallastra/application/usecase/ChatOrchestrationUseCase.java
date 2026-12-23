@@ -75,6 +75,7 @@ public final class ChatOrchestrationUseCase {
             case MIXED -> mixedQuestionUseCase.answer(message, context.accommodation(),
                     context.arrivalDate(), context.departureDate(), context.adults(),
                     context.childrenAges(), language);
+            case CONVERSATIONAL -> knowledgeUseCase.answerConversational(message, language);
             case UNCLEAR -> clarification(language);
             case OUT_OF_SCOPE -> outOfScope(language);
         };
