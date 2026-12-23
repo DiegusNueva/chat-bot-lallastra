@@ -1,17 +1,23 @@
 package com.diegus.chatbotlallastra.application.usecase;
 
 import com.diegus.chatbotlallastra.domain.model.AccommodationId;
+import com.diegus.chatbotlallastra.domain.model.CatalogAccommodation;
+import com.diegus.chatbotlallastra.domain.model.CatalogRoom;
+import com.diegus.chatbotlallastra.domain.model.CatalogSeason;
 import com.diegus.chatbotlallastra.domain.model.GuestReply;
 import com.diegus.chatbotlallastra.domain.model.KnowledgeDocument;
+import com.diegus.chatbotlallastra.domain.model.SeasonalRoomRate;
 import com.diegus.chatbotlallastra.domain.model.SourceAttribution;
 import com.diegus.chatbotlallastra.domain.model.SourceType;
 import com.diegus.chatbotlallastra.domain.port.out.ChatModelPort;
 import com.diegus.chatbotlallastra.domain.port.out.KnowledgeSearchPort;
+import com.diegus.chatbotlallastra.domain.port.out.PropertyCatalogPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -88,5 +94,29 @@ class AnswerKnowledgeQuestionUseCaseTest {
         assertThat(modelFailure.fallback()).isTrue();
         assertThat(modelFailure.sources()).extracting(SourceAttribution::type)
                 .containsExactly(SourceType.FALLBACK);
+    }
+
+    @Test
+    void answersCatalogPricesBySeasonAndKeepsSupplementsSeparate() {
+        when(searchPort.search("¿Cuánto cuesta una habitación?", AccommodationId.HOTEL_RURAL))
+                .thenReturn(List.of());
+        PropertyCatalogPort catalog = mock(PropertyCatalogPort.class);
+        when(catalog.findAccommodation(AccommodationId.HOTEL_RURAL))
+                .thenReturn(Optional.of(new CatalogAccommodation(
+                        1, AccommodationId.HOTEL_RURAL, "Hotel Rural", "Alojamiento rural")));
+        when(catalog.findRooms(AccommodationId.HOTEL_RURAL)).thenReturn(List.of(new CatalogRoom(
+                101, true, "Doble", true, List.of(new SeasonalRoomRate(
+                        CatalogSeason.ALTA, new java.math.BigDecimal("110.00"),
+                        new java.math.BigDecimal("25.00"))))));
+        when(catalog.findApartments(AccommodationId.HOTEL_RURAL)).thenReturn(List.of());
+        useCase = new AnswerKnowledgeQuestionUseCase(searchPort, chatModel, fallbackService, catalog);
+
+        GuestReply reply = useCase.answer(
+                "¿Cuánto cuesta una habitación?", AccommodationId.HOTEL_RURAL, Locale.forLanguageTag("es"));
+
+        assertThat(reply.answer()).contains("110.00 EUR", "suplemento cama supletoria: 25.00 EUR");
+        assertThat(reply.sources()).extracting(SourceAttribution::type)
+                .containsExactly(SourceType.PROPERTY_CATALOG);
+        assertThat(reply.fallback()).isFalse();
     }
 }

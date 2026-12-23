@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 public final class AnswerKnowledgeQuestionUseCase {
     private final KnowledgeSearchPort knowledgeSearch;
@@ -82,18 +83,39 @@ public final class AnswerKnowledgeQuestionUseCase {
         StringBuilder answer = new StringBuilder(catalogAccommodation.orElseThrow().description());
         if (!rooms.isEmpty()) {
             answer.append(isSpanish(language) ? " Habitaciones: " : " Rooms: ");
-            answer.append(rooms.stream().map(room -> room.type()
-                    + " (" + room.rates().size() + " seasonal rates)").toList());
+            answer.append(rooms.stream()
+                    .map(room -> room.type() + " [" + room.rates().stream()
+                            .map(rate -> rate.season() + ": " + formatMoney(rate.basePrice())
+                                    + (isSpanish(language)
+                                    ? " EUR; suplemento cama supletoria: "
+                                    : " EUR; extra-bed supplement: ")
+                                    + formatMoney(rate.extraBedSupplement()) + " EUR")
+                            .collect(Collectors.joining(", ")) + "]")
+                    .collect(Collectors.joining("; ")));
         }
         if (!apartments.isEmpty()) {
             answer.append(isSpanish(language) ? " Apartamentos: " : " Apartments: ");
-            answer.append(apartments.size());
+            answer.append(apartments.stream()
+                    .map(apartment -> (isSpanish(language) ? "capacidad " : "capacity ")
+                            + apartment.capacity() + ": " + apartment.rates().stream()
+                            .map(rate -> rate.season() + ": " + formatMoney(rate.nightlyPrice())
+                                    + " EUR/noche")
+                            .collect(Collectors.joining(", "))
+                            + (isSpanish(language)
+                            ? "; suplemento para cuatro personas: "
+                            : "; four-person supplement: ")
+                            + formatMoney(apartment.fourGuestSupplement()) + " EUR")
+                    .collect(Collectors.joining("; ")));
         }
         answer.append(isSpanish(language)
                 ? " Los precios se muestran por temporada y no incluyen suplementos combinados."
                 : " Prices are listed by season and supplements are not combined into a total.");
         return new GuestReply(answer.toString(), List.of(
                 new SourceAttribution(SourceType.PROPERTY_CATALOG, "property-catalog", null)), true, false);
+    }
+
+    private String formatMoney(java.math.BigDecimal amount) {
+        return amount.setScale(2).toPlainString();
     }
 
     private GuestReply clarification(Locale language) {
