@@ -7,6 +7,7 @@ import com.diegus.chatbotlallastra.domain.model.SourceAttribution;
 import com.diegus.chatbotlallastra.domain.model.SourceType;
 import com.diegus.chatbotlallastra.domain.port.out.ChatModelPort;
 import com.diegus.chatbotlallastra.domain.port.out.KnowledgeSearchPort;
+import com.diegus.chatbotlallastra.domain.port.out.PropertyCatalogPort;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -17,14 +18,24 @@ public final class AnswerKnowledgeQuestionUseCase {
     private final KnowledgeSearchPort knowledgeSearch;
     private final ChatModelPort chatModel;
     private final ContactFallbackService fallbackService;
+    private final PropertyCatalogPort propertyCatalog;
 
     public AnswerKnowledgeQuestionUseCase(
             KnowledgeSearchPort knowledgeSearch,
             ChatModelPort chatModel,
             ContactFallbackService fallbackService) {
+        this(knowledgeSearch, chatModel, fallbackService, null);
+    }
+
+    public AnswerKnowledgeQuestionUseCase(
+            KnowledgeSearchPort knowledgeSearch,
+            ChatModelPort chatModel,
+            ContactFallbackService fallbackService,
+            PropertyCatalogPort propertyCatalog) {
         this.knowledgeSearch = Objects.requireNonNull(knowledgeSearch);
         this.chatModel = Objects.requireNonNull(chatModel);
         this.fallbackService = Objects.requireNonNull(fallbackService);
+        this.propertyCatalog = propertyCatalog;
     }
 
     public GuestReply answer(String question, AccommodationId accommodation, Locale language) {
@@ -41,8 +52,11 @@ public final class AnswerKnowledgeQuestionUseCase {
                     .filter(document -> document.source().type() == SourceType.WEB)
                     .toList();
             if (evidence.isEmpty()) {
-                return fallback(language);
+                return Objects.requireNonNullElseGet(
+                        catalogReply(accommodation, language),
+                        () -> fallback(language));
             }
+
             String answer = chatModel.generate(question, evidence, language);
             if (answer == null || answer.isBlank()) {
                 return fallback(language);
@@ -53,6 +67,33 @@ public final class AnswerKnowledgeQuestionUseCase {
         } catch (RuntimeException exception) {
             return fallback(language);
         }
+    }
+
+    private GuestReply catalogReply(AccommodationId accommodation, Locale language) {
+        if (propertyCatalog == null) {
+            return null;
+        }
+        var catalogAccommodation = propertyCatalog.findAccommodation(accommodation);
+        var rooms = propertyCatalog.findRooms(accommodation);
+        var apartments = propertyCatalog.findApartments(accommodation);
+        if (catalogAccommodation.isEmpty() || (rooms.isEmpty() && apartments.isEmpty())) {
+            return null;
+        }
+        StringBuilder answer = new StringBuilder(catalogAccommodation.orElseThrow().description());
+        if (!rooms.isEmpty()) {
+            answer.append(isSpanish(language) ? " Habitaciones: " : " Rooms: ");
+            answer.append(rooms.stream().map(room -> room.type()
+                    + " (" + room.rates().size() + " seasonal rates)").toList());
+        }
+        if (!apartments.isEmpty()) {
+            answer.append(isSpanish(language) ? " Apartamentos: " : " Apartments: ");
+            answer.append(apartments.size());
+        }
+        answer.append(isSpanish(language)
+                ? " Los precios se muestran por temporada y no incluyen suplementos combinados."
+                : " Prices are listed by season and supplements are not combined into a total.");
+        return new GuestReply(answer.toString(), List.of(
+                new SourceAttribution(SourceType.PROPERTY_CATALOG, "property-catalog", null)), true, false);
     }
 
     private GuestReply clarification(Locale language) {

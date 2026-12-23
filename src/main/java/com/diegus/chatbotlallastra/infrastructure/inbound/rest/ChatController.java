@@ -62,6 +62,7 @@ public final class ChatController {
     private String sourceTypeName(SourceType sourceType) {
         return switch (sourceType) {
             case WEB -> "web";
+            case PROPERTY_CATALOG -> "property-catalog";
             case MISTER_PLAN -> "mister-plan";
             case BOOKING_OFFICIAL, BOOKING_APIFY -> "booking";
             case FALLBACK -> "fallback";

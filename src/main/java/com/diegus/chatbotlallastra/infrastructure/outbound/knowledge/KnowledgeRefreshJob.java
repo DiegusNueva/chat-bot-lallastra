@@ -9,11 +9,11 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
-public final class KnowledgeIngestionJob {
-    private static final Logger LOGGER = LoggerFactory.getLogger(KnowledgeIngestionJob.class);
+public final class KnowledgeRefreshJob {
+    private static final Logger LOGGER = LoggerFactory.getLogger(KnowledgeRefreshJob.class);
     private final KnowledgeIngestionPort ingestionPort;
 
-    public KnowledgeIngestionJob(KnowledgeIngestionPort ingestionPort) {
+    public KnowledgeRefreshJob(KnowledgeIngestionPort ingestionPort) {
         this.ingestionPort = ingestionPort;
     }
 

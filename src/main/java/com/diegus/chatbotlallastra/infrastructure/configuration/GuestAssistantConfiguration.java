@@ -11,6 +11,7 @@ import com.diegus.chatbotlallastra.application.usecase.LocalizedGuestReplyServic
 import com.diegus.chatbotlallastra.domain.port.out.ChatModelPort;
 import com.diegus.chatbotlallastra.domain.port.out.IntentClassificationPort;
 import com.diegus.chatbotlallastra.domain.port.out.KnowledgeSearchPort;
+import com.diegus.chatbotlallastra.domain.port.out.PropertyCatalogPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -20,8 +21,13 @@ public class GuestAssistantConfiguration {
     AnswerKnowledgeQuestionUseCase answerKnowledgeQuestionUseCase(
             KnowledgeSearchPort knowledgeSearchPort,
             ChatModelPort chatModelPort,
-            ContactFallbackService contactFallbackService) {
-        return new AnswerKnowledgeQuestionUseCase(knowledgeSearchPort, chatModelPort, contactFallbackService);
+            ContactFallbackService contactFallbackService,
+            PropertyCatalogPort propertyCatalogPort,
+            AssistantProperties properties) {
+        boolean catalogEnabled = !properties.integrations().booking().enabled()
+                && !properties.integrations().misterPlan().enabled();
+        return new AnswerKnowledgeQuestionUseCase(knowledgeSearchPort, chatModelPort, contactFallbackService,
+                catalogEnabled ? propertyCatalogPort : null);
     }
 
     @Bean
