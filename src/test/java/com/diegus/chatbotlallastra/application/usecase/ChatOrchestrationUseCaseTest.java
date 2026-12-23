@@ -101,6 +101,26 @@ class ChatOrchestrationUseCaseTest {
         verifyNoInteractions(knowledge, availability, mixed);
     }
 
+    @Test
+    void addsBookingSurchargeOnlyToExplicitBookingReservationRequests() {
+        when(classifier.classify("Quiero reservar por Booking", Locale.forLanguageTag("es")))
+                .thenReturn(intent(GuestIntent.Type.INFORMATION));
+        when(classifier.classify("¿Qué precios aparecen en Booking?", Locale.forLanguageTag("es")))
+                .thenReturn(intent(GuestIntent.Type.INFORMATION));
+        when(knowledge.answer(anyString(), any(), eq(Locale.forLanguageTag("es"))))
+                .thenReturn(reply(SourceType.WEB));
+
+        GuestReply reservation = orchestration.answer(
+                UUID.randomUUID(), "Quiero reservar por Booking", AccommodationId.HOTEL_RURAL,
+                null, null, null, List.of(), Locale.forLanguageTag("es"));
+        GuestReply generalBookingQuestion = orchestration.answer(
+                UUID.randomUUID(), "¿Qué precios aparecen en Booking?", AccommodationId.HOTEL_RURAL,
+                null, null, null, List.of(), Locale.forLanguageTag("es"));
+
+        assertThat(reservation.answer()).contains("5 €");
+        assertThat(generalBookingQuestion.answer()).doesNotContain("5 €");
+    }
+
     private GuestIntent intent(GuestIntent.Type type) {
         return new GuestIntent(type, null, null, null, null, List.of());
     }

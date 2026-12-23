@@ -7,12 +7,23 @@ import com.diegus.chatbotlallastra.domain.model.GuestReply;
 import com.diegus.chatbotlallastra.domain.port.out.IntentClassificationPort;
 
 import java.time.LocalDate;
+import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 public final class ChatOrchestrationUseCase {
+    private static final Pattern BOOKING_RESERVATION_REQUEST = Pattern.compile(
+            "\\bbooking\\b.{0,80}\\b(reserv\\p{L}*|book)\\b|"
+                    + "\\b(reserv\\p{L}*|book)\\b.{0,80}\\bbooking\\b",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final String BOOKING_NOTICE_ES =
+            "Las reservas realizadas a través de Booking tienen un suplemento adicional de 5 €.";
+    private static final String BOOKING_NOTICE_EN =
+            "Reservations made through Booking have an additional €5 surcharge.";
+
     private final IntentClassificationPort intentClassification;
     private final ConversationContextService contextService;
     private final AnswerKnowledgeQuestionUseCase knowledgeUseCase;
@@ -67,7 +78,7 @@ public final class ChatOrchestrationUseCase {
         ConversationSession context = contextService.updateContext(
                 sessionId, intent, accommodation, checkIn, checkOut, adults, childrenAges, language);
 
-        return switch (intent.type()) {
+        GuestReply reply = switch (intent.type()) {
             case INFORMATION -> knowledgeUseCase.answer(message, context.accommodation(), language);
             case AVAILABILITY -> availabilityUseCase.checkAvailability(
                     context.arrivalDate(), context.departureDate(), context.adults(),
@@ -79,6 +90,9 @@ public final class ChatOrchestrationUseCase {
             case UNCLEAR -> clarification(language);
             case OUT_OF_SCOPE -> outOfScope(language);
         };
+        return isBookingReservationRequest(message)
+                ? appendBookingNotice(reply, language)
+                : reply;
     }
 
     private GuestReply clarification(Locale language) {
@@ -97,5 +111,25 @@ public final class ChatOrchestrationUseCase {
 
     private boolean isSpanish(Locale language) {
         return "es".equalsIgnoreCase(language.getLanguage());
+    }
+
+    private boolean isBookingReservationRequest(String message) {
+        String normalized = Normalizer.normalize(message, Normalizer.Form.NFKD)
+                .replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}]+", " ")
+                .trim()
+                .replaceAll("\\s+", " ");
+        return BOOKING_RESERVATION_REQUEST.matcher(normalized).find();
+    }
+
+    private GuestReply appendBookingNotice(GuestReply reply, Locale language) {
+        String notice = isSpanish(language) ? BOOKING_NOTICE_ES : BOOKING_NOTICE_EN;
+        return new GuestReply(
+                reply.answer() + "\n\n" + notice,
+                reply.sources(),
+                reply.grounded(),
+                reply.fallback(),
+                reply.confirmationRequired());
     }
 }
