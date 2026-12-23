@@ -129,6 +129,10 @@ describe('AppComponent', () => {
 
   it('shows one collapsed privacy notice for the conversation', async () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const spanishNotice =
+      'Conservamos el estado mínimo necesario durante 30 días desde tu última actividad.';
+    const englishNotice =
+      'We keep only the minimum state needed for 30 days after your last activity.';
 
     fixture.componentInstance.state.messages.set([
       {
@@ -137,7 +141,7 @@ describe('AppComponent', () => {
         text: 'Primera respuesta',
         language: 'es',
         privacyNotice: {
-          text: 'Aviso de privacidad',
+          text: `${spanishNotice} ${englishNotice}`,
           version: 'v1',
           url: 'https://privacy.example.test',
         },
@@ -148,7 +152,7 @@ describe('AppComponent', () => {
         text: 'Segunda respuesta',
         language: 'es',
         privacyNotice: {
-          text: 'Aviso de privacidad',
+          text: `${spanishNotice} ${englishNotice}`,
           version: 'v1',
           url: 'https://privacy.example.test',
         },
@@ -161,6 +165,14 @@ describe('AppComponent', () => {
     expect(details).toHaveLength(1);
     expect((details[0] as HTMLDetailsElement).open).toBe(false);
     expect(fixture.nativeElement.querySelectorAll('.message .privacy')).toHaveLength(0);
+    expect(details[0].textContent).toContain(spanishNotice);
+    expect(details[0].textContent).not.toContain(englishNotice);
+
+    fixture.componentInstance.state.setLanguage('en');
+    fixture.detectChanges();
+
+    expect(details[0].textContent).toContain(englishNotice);
+    expect(details[0].textContent).not.toContain(spanishNotice);
 
     scrollTo.mockRestore();
   });

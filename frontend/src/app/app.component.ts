@@ -98,7 +98,15 @@ export class AppComponent implements AfterViewChecked {
   }
 
   get conversationPrivacyNotice(): PrivacyNotice | undefined {
-    return this.state.messages().find((message) => message.privacyNotice)?.privacyNotice;
+    const notice = this.state.messages().find((message) => message.privacyNotice)?.privacyNotice;
+    if (!notice) {
+      return undefined;
+    }
+
+    return {
+      ...notice,
+      text: privacyTextForLanguage(notice.text, this.state.preferences().language),
+    };
   }
 
   private scrollToBottom(): void {
@@ -115,4 +123,13 @@ export class AppComponent implements AfterViewChecked {
       input.focus();
     }
   }
+}
+
+function privacyTextForLanguage(text: string, language: Language): string {
+  const englishStart = text.indexOf('We keep only');
+  if (englishStart <= 0) {
+    return text;
+  }
+
+  return language === 'en' ? text.slice(englishStart).trim() : text.slice(0, englishStart).trim();
 }
