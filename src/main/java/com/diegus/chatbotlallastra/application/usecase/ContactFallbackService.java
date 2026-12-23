@@ -32,6 +32,10 @@ public final class ContactFallbackService {
                 : "You can contact the accommodation via: " + contacts + ".";
     }
 
+    public boolean hasConfiguredOptions() {
+        return !contactOptionsPort.getConfiguredOptionsInPriorityOrder().isEmpty();
+    }
+
     private String format(ContactOption option, boolean spanish) {
         String label = switch (option.channel()) {
             case PHONE -> spanish ? "teléfono" : "phone";

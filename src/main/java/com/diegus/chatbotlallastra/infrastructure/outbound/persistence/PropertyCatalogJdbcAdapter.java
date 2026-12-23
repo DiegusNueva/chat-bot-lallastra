@@ -5,6 +5,9 @@ import com.diegus.chatbotlallastra.domain.model.CatalogAccommodation;
 import com.diegus.chatbotlallastra.domain.model.CatalogApartment;
 import com.diegus.chatbotlallastra.domain.model.CatalogRoom;
 import com.diegus.chatbotlallastra.domain.model.CatalogSeason;
+import com.diegus.chatbotlallastra.domain.model.ReservationChannel;
+import com.diegus.chatbotlallastra.domain.model.ReservationChannelPolicy;
+import com.diegus.chatbotlallastra.domain.model.RoomConfiguration;
 import com.diegus.chatbotlallastra.domain.model.SeasonalApartmentRate;
 import com.diegus.chatbotlallastra.domain.model.SeasonalRoomRate;
 import com.diegus.chatbotlallastra.domain.port.out.PropertyCatalogPort;
@@ -75,7 +78,19 @@ public final class PropertyCatalogJdbcAdapter implements PropertyCatalogPort {
                         current.listedAsAvailable(), current.type(), current.permitsExtraBed(), rates));
             }
         }
-        return List.copyOf(grouped.values());
+        Map<Integer, List<RoomConfiguration>> configurations = loadRoomConfigurations();
+        Map<Integer, List<ReservationChannelPolicy>> policies = loadRoomPolicies();
+        return grouped.values().stream()
+                .map(room -> new CatalogRoom(
+                        room.id(),
+                        room.name(),
+                        room.listedAsAvailable(),
+                        room.type(),
+                        room.permitsExtraBed(),
+                        room.rates(),
+                        configurations.getOrDefault(room.id(), List.of()),
+                        policies.getOrDefault(room.id(), List.of())))
+                .toList();
     }
 
     @Override
@@ -107,7 +122,81 @@ public final class PropertyCatalogJdbcAdapter implements PropertyCatalogPort {
                         current.capacity(), current.fourGuestSupplement(), current.permitsExtraBed(), rates));
             }
         }
-        return List.copyOf(apartments.values());
+        Map<Integer, List<ReservationChannelPolicy>> policies = loadApartmentPolicies();
+        return apartments.values().stream()
+                .map(apartment -> new CatalogApartment(
+                        apartment.id(),
+                        apartment.name(),
+                        apartment.capacity(),
+                        apartment.fourGuestSupplement(),
+                        apartment.permitsExtraBed(),
+                        apartment.rates(),
+                        policies.getOrDefault(apartment.id(), List.of())))
+                .toList();
+    }
+
+    private Map<Integer, List<RoomConfiguration>> loadRoomConfigurations() {
+        return jdbcTemplate.query("""
+                SELECT habitacion_id, contexto, modalidad, numero_camas, ancho_cama_cm,
+                       capacidad, cama_supletoria
+                FROM configuracion_habitacion
+                ORDER BY habitacion_id, contexto, orden
+                """, (rs, rowNum) -> new RoomConfigurationRow(
+                rs.getInt("habitacion_id"),
+                new RoomConfiguration(
+                        rs.getString("contexto"),
+                        rs.getString("modalidad"),
+                        (Integer) rs.getObject("numero_camas"),
+                        (Integer) rs.getObject("ancho_cama_cm"),
+                        rs.getInt("capacidad"),
+                        rs.getBoolean("cama_supletoria"))))
+                .stream()
+                .collect(java.util.stream.Collectors.groupingBy(
+                        RoomConfigurationRow::roomId,
+                        LinkedHashMap::new,
+                        java.util.stream.Collectors.mapping(
+                                RoomConfigurationRow::configuration,
+                                java.util.stream.Collectors.toList())));
+    }
+
+    private Map<Integer, List<ReservationChannelPolicy>> loadRoomPolicies() {
+        return jdbcTemplate.query("""
+                SELECT habitacion_id, canal, reservable, motivo
+                FROM politica_canal_habitacion
+                ORDER BY habitacion_id, canal
+                """, (rs, rowNum) -> new ChannelPolicyRow(
+                rs.getInt("habitacion_id"),
+                new ReservationChannelPolicy(
+                        ReservationChannel.valueOf(rs.getString("canal")),
+                        rs.getBoolean("reservable"),
+                        rs.getString("motivo"))))
+                .stream()
+                .collect(java.util.stream.Collectors.groupingBy(
+                        ChannelPolicyRow::unitId,
+                        LinkedHashMap::new,
+                        java.util.stream.Collectors.mapping(
+                                ChannelPolicyRow::policy,
+                                java.util.stream.Collectors.toList())));
+    }
+
+    private Map<Integer, List<ReservationChannelPolicy>> loadApartmentPolicies() {
+        return jdbcTemplate.query("""
+                SELECT apartamento_id, canal, reservable, motivo
+                FROM politica_canal_apartamento
+                ORDER BY apartamento_id, canal
+                """, (rs, rowNum) -> new ChannelPolicyRow(
+                rs.getInt("apartamento_id"),
+                new ReservationChannelPolicy(
+                        ReservationChannel.valueOf(rs.getString("canal")),
+                        rs.getBoolean("reservable"),
+                        rs.getString("motivo"))))
+                .stream()
+                .collect(java.util.stream.Collectors.groupingBy(
+                        ChannelPolicyRow::unitId,
+                        LinkedHashMap::new,
+                        java.util.stream.Collectors.mapping(
+                                ChannelPolicyRow::policy,
+                                java.util.stream.Collectors.toList())));
     }
 
     private record RoomRow(
@@ -129,5 +218,11 @@ public final class PropertyCatalogJdbcAdapter implements PropertyCatalogPort {
             boolean permitsExtraBed,
             String season,
             java.math.BigDecimal nightlyPrice) {
+    }
+
+    private record RoomConfigurationRow(int roomId, RoomConfiguration configuration) {
+    }
+
+    private record ChannelPolicyRow(int unitId, ReservationChannelPolicy policy) {
     }
 }

@@ -92,7 +92,7 @@ public final class CheckAvailabilityUseCase {
         try {
             if (misterPlan.enabled()) {
                 primary = misterPlan.checkAvailability(query);
-                if (primary.source() != SourceType.MISTER_PLAN || primary.available() == null) {
+                if (!isTrustworthy(primary, SourceType.MISTER_PLAN)) {
                     primary = null;
                 }
             }
@@ -109,7 +109,7 @@ public final class CheckAvailabilityUseCase {
             }
             try {
                 AvailabilityResult result = source.checkAvailability(query);
-                if (result.source() == source.source() && result.available() != null) {
+                if (isTrustworthy(result, source.source())) {
                     supplementaryResults.add(result);
                 }
             } catch (AvailabilitySourceException exception) {
@@ -138,6 +138,12 @@ public final class CheckAvailabilityUseCase {
             }
         }
         return replyFromPrimary(primary, supplementaryResults, conflict, language);
+    }
+
+    private boolean isTrustworthy(AvailabilityResult result, SourceType expectedSource) {
+        return result != null
+                && result.source() == expectedSource
+                && result.available() != null;
     }
 
     private boolean isSelectedBookingSource(SourceType source) {

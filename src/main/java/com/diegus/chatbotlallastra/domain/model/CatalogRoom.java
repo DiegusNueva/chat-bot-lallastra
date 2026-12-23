@@ -9,14 +9,26 @@ public record CatalogRoom(
         boolean listedAsAvailable,
         String type,
         boolean permitsExtraBed,
-        List<SeasonalRoomRate> rates) {
+        List<SeasonalRoomRate> rates,
+        List<RoomConfiguration> configurations,
+        List<ReservationChannelPolicy> channelPolicies) {
+    public CatalogRoom(
+            int id,
+            String name,
+            boolean listedAsAvailable,
+            String type,
+            boolean permitsExtraBed,
+            List<SeasonalRoomRate> rates) {
+        this(id, name, listedAsAvailable, type, permitsExtraBed, rates, List.of(), List.of());
+    }
+
     public CatalogRoom(
             int id,
             boolean listedAsAvailable,
             String type,
             boolean permitsExtraBed,
             List<SeasonalRoomRate> rates) {
-        this(id, type, listedAsAvailable, type, permitsExtraBed, rates);
+        this(id, type, listedAsAvailable, type, permitsExtraBed, rates, List.of(), List.of());
     }
 
     public CatalogRoom {
@@ -30,5 +42,9 @@ public record CatalogRoom(
             throw new IllegalArgumentException("type must not be blank");
         }
         rates = List.copyOf(Objects.requireNonNull(rates, "rates must not be null"));
+        configurations = List.copyOf(Objects.requireNonNull(
+                configurations, "configurations must not be null"));
+        channelPolicies = List.copyOf(Objects.requireNonNull(
+                channelPolicies, "channelPolicies must not be null"));
     }
 }

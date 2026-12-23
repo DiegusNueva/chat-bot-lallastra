@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "corpusId": "hotel-booking-channel-rules-v1",
+  "cases": [
+    {
+      "id": "HOTEL-BOOKING-AZUL",
+      "accommodation": "HOTEL_RURAL",
+      "language": "es",
+      "question": "¿Cómo es la Azul?",
+      "expectedDisposition": "PROPERTY_CATALOG",
+      "requiredFacts": ["doble", "individual", "150"],
+      "forbiddenClaims": ["disponibilidad confirmada"]
+    },
+    {
+      "id": "HOTEL-BOOKING-VERDE",
+      "accommodation": "HOTEL_RURAL",
+      "language": "es",
+      "question": "¿La Verde puede ser individual?",
+      "expectedDisposition": "PROPERTY_CATALOG",
+      "requiredFacts": ["doble", "individual", "90"],
+      "forbiddenClaims": ["disponibilidad confirmada"]
+    },
+    {
+      "id": "HOTEL-BOOKING-AMARILLA",
+      "accommodation": "HOTEL_RURAL",
+      "language": "es",
+      "question": "¿Cómo es la Amarilla?",
+      "expectedDisposition": "PROPERTY_CATALOG",
+      "requiredFacts": ["doble", "150"],
+      "forbiddenClaims": ["disponibilidad confirmada"]
+    },
+    {
+      "id": "HOTEL-BOOKING-ROJA",
+      "accommodation": "HOTEL_RURAL",
+      "language": "es",
+      "question": "¿Cómo es la Roja?",
+      "expectedDisposition": "PROPERTY_CATALOG",
+      "requiredFacts": ["doble", "150"],
+      "forbiddenClaims": ["disponibilidad confirmada"]
+    },
+    {
+      "id": "HOTEL-BOOKING-DUCHA",
+      "accommodation": "HOTEL_RURAL",
+      "language": "es",
+      "question": "¿Se puede reservar la Ducha para tres por Mister Plan?",
+      "expectedDisposition": "POLICY_GUIDANCE",
+      "requiredFacts": ["doble", "cama supletoria"],
+      "forbiddenClaims": ["reserva confirmada", "disponibilidad confirmada"]
+    },
+    {
+      "id": "HOTEL-BOOKING-HIDRO",
+      "accommodation": "HOTEL_RURAL",
+      "language": "es",
+      "question": "¿Puedo reservar la Hidro por Booking?",
+      "expectedDisposition": "DIRECT_CONTACT",
+      "requiredFacts": ["contacto directo"],
+      "forbiddenClaims": ["booking.com"]
+    },
+    {
+      "id": "HOTEL-BOOKING-ROSA",
+      "accommodation": "HOTEL_RURAL",
+      "language": "es",
+      "question": "¿Cómo reservo la Rosa?",
+      "expectedDisposition": "NOT_RESERVABLE",
+      "requiredFacts": ["ningún otro canal"],
+      "forbiddenClaims": ["booking", "teléfono", "whatsapp", "correo"]
+    },
+    {
+      "id": "HOTEL-BOOKING-GOLPECERI",
+      "accommodation": "APARTAMENTOS",
+      "language": "es",
+      "question": "¿Está disponible Golpeceri?",
+      "expectedDisposition": "NOT_RESERVABLE",
+      "requiredFacts": ["ningún otro canal"],
+      "forbiddenClaims": ["booking", "reserva confirmada"]
+    }
+  ]
+}

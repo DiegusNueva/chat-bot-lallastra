@@ -6,6 +6,9 @@ import com.diegus.chatbotlallastra.domain.model.CatalogRoom;
 import com.diegus.chatbotlallastra.domain.model.CatalogSeason;
 import com.diegus.chatbotlallastra.domain.model.GuestReply;
 import com.diegus.chatbotlallastra.domain.model.KnowledgeDocument;
+import com.diegus.chatbotlallastra.domain.model.ReservationChannel;
+import com.diegus.chatbotlallastra.domain.model.ReservationChannelPolicy;
+import com.diegus.chatbotlallastra.domain.model.RoomConfiguration;
 import com.diegus.chatbotlallastra.domain.model.SeasonalRoomRate;
 import com.diegus.chatbotlallastra.domain.model.SourceAttribution;
 import com.diegus.chatbotlallastra.domain.model.SourceType;
@@ -142,5 +145,37 @@ class AnswerKnowledgeQuestionUseCaseTest {
         assertThat(reply.grounded()).isFalse();
         assertThat(reply.fallback()).isFalse();
         assertThat(reply.sources()).isEmpty();
+    }
+
+    @Test
+    void answersRoomConfigurationDirectlyFromApprovedCatalogFacts() {
+        when(searchPort.search("¿Cómo es la Ducha?", AccommodationId.HOTEL_RURAL))
+                .thenReturn(List.of());
+        PropertyCatalogPort catalog = mock(PropertyCatalogPort.class);
+        when(catalog.findAccommodation(AccommodationId.HOTEL_RURAL))
+                .thenReturn(Optional.of(new CatalogAccommodation(
+                        1, AccommodationId.HOTEL_RURAL, "Hotel Rural", "Alojamiento rural")));
+        when(catalog.findRooms(AccommodationId.HOTEL_RURAL)).thenReturn(List.of(
+                new CatalogRoom(
+                        107, "Ducha", true, "Doble", true, List.of(),
+                        List.of(
+                                new RoomConfiguration("CATALOG", "DOBLE", 2, 120, 2, false),
+                                new RoomConfiguration("MISTER_PLAN", "TRIPLE", 2, 120, 3, true)),
+                        List.of(
+                                new ReservationChannelPolicy(ReservationChannel.BOOKING, true, null),
+                                new ReservationChannelPolicy(ReservationChannel.MISTER_PLAN, true, null))),
+                new CatalogRoom(105, "Rosa", true, "Doble", false, List.of())));
+        when(catalog.findApartments(AccommodationId.HOTEL_RURAL)).thenReturn(List.of());
+        useCase = new AnswerKnowledgeQuestionUseCase(searchPort, chatModel, fallbackService, catalog);
+
+        GuestReply reply = useCase.answer(
+                "¿Cómo es la Ducha?", AccommodationId.HOTEL_RURAL, Locale.forLanguageTag("es"));
+
+        assertThat(reply.answer()).contains(
+                "La habitación Ducha puede ser doble con dos camas de 1,20 m.",
+                "Para Mister Plan, triple con dos camas de 1,20 m y una cama supletoria.");
+        assertThat(reply.sources()).extracting(SourceAttribution::type)
+                .containsExactly(SourceType.PROPERTY_CATALOG);
+        org.mockito.Mockito.verifyNoInteractions(chatModel);
     }
 }

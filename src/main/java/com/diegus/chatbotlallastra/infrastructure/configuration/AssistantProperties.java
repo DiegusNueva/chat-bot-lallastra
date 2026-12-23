@@ -1,6 +1,7 @@
 package com.diegus.chatbotlallastra.infrastructure.configuration;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 @ConfigurationProperties(prefix = "assistant")
 public record AssistantProperties(
@@ -34,7 +35,22 @@ public record AssistantProperties(
     public record MisterPlan(String url, String token, boolean enabled) {
     }
 
-    public record Booking(String url, String apiKey, String affiliateId, boolean enabled, String provider) {
+    public record Booking(
+            String url,
+            String apiKey,
+            String affiliateId,
+            boolean enabled,
+            String provider,
+            String deepLink,
+            String searchWidgetUrl,
+            String allowedHosts) {
+        @ConstructorBinding
+        public Booking {
+        }
+
+        public Booking(String url, String apiKey, String affiliateId, boolean enabled, String provider) {
+            this(url, apiKey, affiliateId, enabled, provider, "", "", "");
+        }
     }
 
     public record Apify(String apiToken, String actorId, String baseUrl, boolean enabled) {

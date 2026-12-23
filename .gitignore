@@ -3,6 +3,7 @@ HELP.md
 
 # Maven
 target/
+__pycache__/
 *.class
 *.jar
 *.war

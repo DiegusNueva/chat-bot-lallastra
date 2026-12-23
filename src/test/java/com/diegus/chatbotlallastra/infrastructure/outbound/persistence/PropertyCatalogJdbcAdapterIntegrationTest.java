@@ -1,0 +1,70 @@
+package com.diegus.chatbotlallastra.infrastructure.outbound.persistence;
+
+import com.diegus.chatbotlallastra.domain.model.AccommodationId;
+import com.diegus.chatbotlallastra.domain.model.ReservationChannel;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@Testcontainers(disabledWithoutDocker = true)
+class PropertyCatalogJdbcAdapterIntegrationTest {
+    @Container
+    private static final PostgreSQLContainer postgres =
+            new PostgreSQLContainer("pgvector/pgvector:pg17");
+
+    private static JdbcTemplate jdbcTemplate;
+
+    @BeforeAll
+    static void migrateSchema() {
+        jdbcTemplate = new JdbcTemplate(new DriverManagerDataSource(
+                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration")
+                .load()
+                .migrate();
+    }
+
+    @Test
+    void migrationKeepsExistingVersionsAndLoadsApprovedCatalogRules() {
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT version
+                FROM flyway_schema_history
+                WHERE version IN ('5', '6', '7', '8', '9')
+                ORDER BY version
+                """, String.class)).containsExactly("5", "6", "7", "8", "9");
+
+        var rooms = new PropertyCatalogJdbcAdapter(jdbcTemplate)
+                .findRooms(AccommodationId.HOTEL_RURAL);
+        var azul = rooms.stream().filter(room -> room.name().equals("Azul")).findFirst().orElseThrow();
+        var ducha = rooms.stream().filter(room -> room.name().equals("Ducha")).findFirst().orElseThrow();
+        var hidro = rooms.stream().filter(room -> room.name().equals("Hidro")).findFirst().orElseThrow();
+
+        assertThat(azul.listedAsAvailable()).isTrue();
+        assertThat(azul.rates()).hasSize(4);
+        assertThat(azul.configurations()).hasSize(2);
+        assertThat(ducha.configurations())
+                .anySatisfy(configuration -> assertThat(configuration.extraBed()).isTrue());
+        assertThat(hidro.channelPolicies())
+                .anySatisfy(policy -> {
+                    assertThat(policy.channel()).isEqualTo(ReservationChannel.DIRECT);
+                    assertThat(policy.reservable()).isTrue();
+                });
+
+        var golpeceri = new PropertyCatalogJdbcAdapter(jdbcTemplate)
+                .findApartments(AccommodationId.APARTAMENTOS).stream()
+                .filter(apartment -> apartment.name().equals("Golpeceri"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(golpeceri.channelPolicies())
+                .hasSize(3)
+                .allSatisfy(policy -> assertThat(policy.reservable()).isFalse());
+    }
+}

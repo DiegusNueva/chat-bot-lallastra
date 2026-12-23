@@ -10,14 +10,25 @@ public record CatalogApartment(
         int capacity,
         BigDecimal fourGuestSupplement,
         boolean permitsExtraBed,
-        List<SeasonalApartmentRate> rates) {
+        List<SeasonalApartmentRate> rates,
+        List<ReservationChannelPolicy> channelPolicies) {
+    public CatalogApartment(
+            int id,
+            String name,
+            int capacity,
+            BigDecimal fourGuestSupplement,
+            boolean permitsExtraBed,
+            List<SeasonalApartmentRate> rates) {
+        this(id, name, capacity, fourGuestSupplement, permitsExtraBed, rates, List.of());
+    }
+
     public CatalogApartment(
             int id,
             int capacity,
             BigDecimal fourGuestSupplement,
             boolean permitsExtraBed,
             List<SeasonalApartmentRate> rates) {
-        this(id, "Apartamento " + id, capacity, fourGuestSupplement, permitsExtraBed, rates);
+        this(id, "Apartamento " + id, capacity, fourGuestSupplement, permitsExtraBed, rates, List.of());
     }
 
     public CatalogApartment {
@@ -32,5 +43,7 @@ public record CatalogApartment(
             throw new IllegalArgumentException("fourGuestSupplement must not be negative");
         }
         rates = List.copyOf(Objects.requireNonNull(rates, "rates must not be null"));
+        channelPolicies = List.copyOf(Objects.requireNonNull(
+                channelPolicies, "channelPolicies must not be null"));
     }
 }

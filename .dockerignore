@@ -2,6 +2,7 @@
 .idea/
 .vscode/
 target/
+__pycache__/
 build/
 Dockerfile*
 .dockerignore

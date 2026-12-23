@@ -70,6 +70,9 @@ class AssistantPropertiesTest {
                         "BOOKING_AFFILIATE_ID=synthetic-affiliate",
                         "BOOKING_MCP_ENABLED=true",
                         "BOOKING_PROVIDER=BOTH",
+                        "ASSISTANT_INTEGRATIONS_BOOKING_DEEP_LINK=https://booking.invalid/hotel",
+                        "ASSISTANT_INTEGRATIONS_BOOKING_SEARCH_WIDGET_URL=https://booking.invalid/search",
+                        "ASSISTANT_INTEGRATIONS_BOOKING_ALLOWED_HOSTS=booking.invalid",
                         "APIFY_API_TOKEN=synthetic-apify-token",
                         "APIFY_BOOKING_ACTOR_ID=synthetic-actor",
                         "APIFY_BOOKING_BASE_URL=https://apify.invalid",
@@ -101,6 +104,12 @@ class AssistantPropertiesTest {
                     assertThat(properties.integrations().booking().affiliateId())
                             .isEqualTo("synthetic-affiliate");
                     assertThat(properties.integrations().booking().enabled()).isTrue();
+                    assertThat(properties.integrations().booking().deepLink())
+                            .isEqualTo("https://booking.invalid/hotel");
+                    assertThat(properties.integrations().booking().searchWidgetUrl())
+                            .isEqualTo("https://booking.invalid/search");
+                    assertThat(properties.integrations().booking().allowedHosts())
+                            .isEqualTo("booking.invalid");
                     assertThat(properties.integrations().apify().apiToken())
                             .isEqualTo("synthetic-apify-token");
                     assertThat(properties.integrations().apify().actorId()).isEqualTo("synthetic-actor");

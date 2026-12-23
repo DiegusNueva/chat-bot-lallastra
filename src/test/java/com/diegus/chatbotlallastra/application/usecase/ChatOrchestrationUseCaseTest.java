@@ -1,7 +1,10 @@
 package com.diegus.chatbotlallastra.application.usecase;
 
 import com.diegus.chatbotlallastra.domain.model.AccommodationId;
+import com.diegus.chatbotlallastra.domain.model.BookingDestination;
 import com.diegus.chatbotlallastra.domain.model.ConversationSession;
+import com.diegus.chatbotlallastra.domain.model.ContactChannel;
+import com.diegus.chatbotlallastra.domain.model.ContactOption;
 import com.diegus.chatbotlallastra.domain.model.GuestIntent;
 import com.diegus.chatbotlallastra.domain.model.GuestReply;
 import com.diegus.chatbotlallastra.domain.model.LanguageCode;
@@ -119,6 +122,42 @@ class ChatOrchestrationUseCaseTest {
 
         assertThat(reservation.answer()).contains("5 €");
         assertThat(generalBookingQuestion.answer()).doesNotContain("5 €");
+    }
+
+    @Test
+    void enforcesNamedRoomReservationRoutesBeforeAvailabilityOrSurcharge() {
+        when(classifier.classify(anyString(), eq(Locale.forLanguageTag("es"))))
+                .thenReturn(intent(GuestIntent.Type.INFORMATION));
+        var destination = new BookingDestination(
+                BookingDestination.Kind.DEEP_LINK,
+                "https://booking.example/hotel",
+                BookingDestination.Reason.CONFIGURED);
+        ReservationPolicyUseCase policy = new ReservationPolicyUseCase(
+                request -> destination);
+        ContactFallbackService contacts = new ContactFallbackService(() -> List.of(
+                new ContactOption(ContactChannel.PHONE, "+34 900 000 000")));
+        orchestration = new ChatOrchestrationUseCase(
+                classifier, contextService, knowledge, availability, mixed,
+                new AssistantSafetyPolicy(), policy, contacts);
+
+        GuestReply booking = orchestration.answer(
+                UUID.randomUUID(), "Quiero reservar la Azul por Booking", AccommodationId.HOTEL_RURAL,
+                null, null, null, List.of(), Locale.forLanguageTag("es"));
+        GuestReply direct = orchestration.answer(
+                UUID.randomUUID(), "Quiero reservar la Hidro por Booking", AccommodationId.HOTEL_RURAL,
+                null, null, null, List.of(), Locale.forLanguageTag("es"));
+        GuestReply terminal = orchestration.answer(
+                UUID.randomUUID(), "Quiero reservar la Rosa", AccommodationId.HOTEL_RURAL,
+                null, null, null, List.of(), Locale.forLanguageTag("es"));
+
+        assertThat(booking.answer()).contains("https://booking.example/hotel")
+                .doesNotContain("5 €");
+        assertThat(direct.answer()).containsIgnoringCase("contacto directo")
+                .contains("+34 900 000 000")
+                .doesNotContain("booking.example");
+        assertThat(terminal.answer()).containsIgnoringCase("ningún otro canal")
+                .doesNotContain("+34 900 000 000", "booking.example");
+        verifyNoInteractions(knowledge, availability, mixed);
     }
 
     private GuestIntent intent(GuestIntent.Type type) {

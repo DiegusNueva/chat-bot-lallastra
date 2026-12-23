@@ -2,6 +2,9 @@ package com.diegus.chatbotlallastra.infrastructure.outbound.persistence;
 
 import com.diegus.chatbotlallastra.domain.model.AccommodationId;
 import com.diegus.chatbotlallastra.domain.model.CatalogSeason;
+import com.diegus.chatbotlallastra.domain.model.ReservationChannel;
+import com.diegus.chatbotlallastra.domain.model.ReservationChannelPolicy;
+import com.diegus.chatbotlallastra.domain.model.RoomConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -22,6 +25,11 @@ class PropertyCatalogAdapterTest {
         JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
         when(jdbcTemplate.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<Object>>any()))
                 .thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            if (sql.contains("configuracion_habitacion")
+                    || sql.contains("politica_canal_habitacion")) {
+                return List.of();
+            }
             RowMapper<?> mapper = invocation.getArgument(1);
             return List.of(mapRoomRow(mapper));
         });
@@ -37,6 +45,32 @@ class PropertyCatalogAdapterTest {
                 assertThat(rate.extraBedSupplement()).isEqualByComparingTo("25.00");
             });
         });
+    }
+
+    @Test
+    void mapsRoomConfigurationsAndChannelPoliciesInStableOrder() {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        when(jdbcTemplate.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<Object>>any()))
+                .thenAnswer(invocation -> {
+                    String sql = invocation.getArgument(0);
+                    RowMapper<?> mapper = invocation.getArgument(1);
+                    if (sql.contains("configuracion_habitacion")) {
+                        return List.of(mapConfigurationRow(mapper, "CATALOG", "DOBLE", 1, 150, 2, false));
+                    }
+                    if (sql.contains("politica_canal_habitacion")) {
+                        return List.of(mapPolicyRow(mapper, "BOOKING", true, null));
+                    }
+                    return List.of(mapRoomRow(mapper));
+                });
+
+        var room = new PropertyCatalogJdbcAdapter(jdbcTemplate)
+                .findRooms(AccommodationId.HOTEL_RURAL)
+                .getFirst();
+
+        assertThat(room.configurations()).containsExactly(
+                new RoomConfiguration("CATALOG", "DOBLE", 1, 150, 2, false));
+        assertThat(room.channelPolicies()).containsExactly(
+                new ReservationChannelPolicy(ReservationChannel.BOOKING, true, null));
     }
 
     @Test
@@ -58,6 +92,38 @@ class PropertyCatalogAdapterTest {
         when(resultSet.getString("temporada")).thenReturn("ALTA");
         when(resultSet.getBigDecimal("precio_base")).thenReturn(new BigDecimal("110.00"));
         when(resultSet.getBigDecimal("cama_supletoria")).thenReturn(new BigDecimal("25.00"));
+        return mapper.mapRow(resultSet, 0);
+    }
+
+    private static Object mapConfigurationRow(
+            RowMapper<?> mapper,
+            String context,
+            String mode,
+            Integer bedCount,
+            Integer bedWidth,
+            int capacity,
+            boolean extraBed) throws SQLException {
+        ResultSet resultSet = mock(ResultSet.class);
+        when(resultSet.getInt("habitacion_id")).thenReturn(101);
+        when(resultSet.getString("contexto")).thenReturn(context);
+        when(resultSet.getString("modalidad")).thenReturn(mode);
+        when(resultSet.getObject("numero_camas")).thenReturn(bedCount);
+        when(resultSet.getObject("ancho_cama_cm")).thenReturn(bedWidth);
+        when(resultSet.getInt("capacidad")).thenReturn(capacity);
+        when(resultSet.getBoolean("cama_supletoria")).thenReturn(extraBed);
+        return mapper.mapRow(resultSet, 0);
+    }
+
+    private static Object mapPolicyRow(
+            RowMapper<?> mapper,
+            String channel,
+            boolean reservable,
+            String reason) throws SQLException {
+        ResultSet resultSet = mock(ResultSet.class);
+        when(resultSet.getInt("habitacion_id")).thenReturn(101);
+        when(resultSet.getString("canal")).thenReturn(channel);
+        when(resultSet.getBoolean("reservable")).thenReturn(reservable);
+        when(resultSet.getString("motivo")).thenReturn(reason);
         return mapper.mapRow(resultSet, 0);
     }
 }

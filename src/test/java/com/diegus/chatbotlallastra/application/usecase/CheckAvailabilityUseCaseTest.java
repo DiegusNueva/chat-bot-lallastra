@@ -206,6 +206,27 @@ class CheckAvailabilityUseCaseTest {
     }
 
     @Test
+    void treatsUnsupportedOrAmbiguousPrimaryResultsAsUnconfirmed() {
+        when(misterPlan.checkAvailability(any())).thenReturn(
+                new AvailabilityResult(
+                        SourceType.MISTER_PLAN,
+                        null,
+                        List.of(),
+                        Instant.parse("2027-01-01T00:00:00Z"),
+                        false));
+        when(booking.enabled()).thenReturn(false);
+
+        GuestReply reply = useCase.checkAvailability(
+                LocalDate.parse("2027-06-10"), LocalDate.parse("2027-06-12"), 2,
+                AccommodationId.HOTEL_RURAL, List.of(), Locale.ENGLISH);
+
+        assertThat(reply.fallback()).isTrue();
+        assertThat(reply.grounded()).isFalse();
+        assertThat(reply.confirmationRequired()).isFalse();
+        assertThat(reply.answer()).containsIgnoringCase("cannot confirm");
+    }
+
+    @Test
     void asksForChildrenAgesOnlyWhenTheDiscoveredPrimaryCapabilityRequiresThem() {
         when(misterPlan.checkAvailability(any())).thenThrow(AvailabilitySourceException.missingChildrenAges());
         when(booking.enabled()).thenReturn(false);
@@ -216,6 +237,22 @@ class CheckAvailabilityUseCaseTest {
 
         assertThat(reply.answer()).containsIgnoringCase("ages of any children");
         assertThat(reply.fallback()).isFalse();
+    }
+
+    @Test
+    void disabledProvidersAreNotCalledAndCannotProduceConfirmedAvailability() {
+        when(misterPlan.enabled()).thenReturn(false);
+        when(booking.enabled()).thenReturn(false);
+
+        GuestReply reply = useCase.checkAvailability(
+                LocalDate.parse("2027-06-10"), LocalDate.parse("2027-06-12"), 2,
+                AccommodationId.HOTEL_RURAL, List.of(), Locale.ENGLISH);
+
+        assertThat(reply.fallback()).isTrue();
+        assertThat(reply.grounded()).isFalse();
+        assertThat(reply.answer()).containsIgnoringCase("cannot confirm");
+        verify(misterPlan, never()).checkAvailability(any());
+        verify(booking, never()).checkAvailability(any());
     }
 
     @Test

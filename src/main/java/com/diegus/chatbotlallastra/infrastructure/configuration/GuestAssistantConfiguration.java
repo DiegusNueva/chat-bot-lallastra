@@ -8,7 +8,9 @@ import com.diegus.chatbotlallastra.application.usecase.CheckAvailabilityUseCase;
 import com.diegus.chatbotlallastra.application.usecase.ContactFallbackService;
 import com.diegus.chatbotlallastra.application.usecase.ConversationContextService;
 import com.diegus.chatbotlallastra.application.usecase.LocalizedGuestReplyService;
+import com.diegus.chatbotlallastra.application.usecase.ReservationPolicyUseCase;
 import com.diegus.chatbotlallastra.domain.port.out.ChatModelPort;
+import com.diegus.chatbotlallastra.domain.port.out.BookingRedirectionPort;
 import com.diegus.chatbotlallastra.domain.port.out.IntentClassificationPort;
 import com.diegus.chatbotlallastra.domain.port.out.KnowledgeSearchPort;
 import com.diegus.chatbotlallastra.domain.port.out.PropertyCatalogPort;
@@ -22,12 +24,9 @@ public class GuestAssistantConfiguration {
             KnowledgeSearchPort knowledgeSearchPort,
             ChatModelPort chatModelPort,
             ContactFallbackService contactFallbackService,
-            PropertyCatalogPort propertyCatalogPort,
-            AssistantProperties properties) {
-        boolean catalogEnabled = !properties.integrations().booking().enabled()
-                && !properties.integrations().misterPlan().enabled();
+            PropertyCatalogPort propertyCatalogPort) {
         return new AnswerKnowledgeQuestionUseCase(knowledgeSearchPort, chatModelPort, contactFallbackService,
-                catalogEnabled ? propertyCatalogPort : null);
+                propertyCatalogPort);
     }
 
     @Bean
@@ -45,14 +44,24 @@ public class GuestAssistantConfiguration {
     }
 
     @Bean
+    ReservationPolicyUseCase reservationPolicyUseCase(
+            PropertyCatalogPort propertyCatalogPort,
+            BookingRedirectionPort bookingRedirectionPort) {
+        return new ReservationPolicyUseCase(propertyCatalogPort, bookingRedirectionPort);
+    }
+
+    @Bean
     ChatOrchestrationUseCase chatOrchestrationUseCase(
             IntentClassificationPort intentClassificationPort,
             ConversationContextService conversationContextService,
             AnswerKnowledgeQuestionUseCase answerKnowledgeQuestionUseCase,
             CheckAvailabilityUseCase checkAvailabilityUseCase,
-            AnswerMixedQuestionUseCase answerMixedQuestionUseCase) {
+            AnswerMixedQuestionUseCase answerMixedQuestionUseCase,
+            ReservationPolicyUseCase reservationPolicyUseCase,
+            ContactFallbackService contactFallbackService) {
         return new ChatOrchestrationUseCase(
                 intentClassificationPort, conversationContextService, answerKnowledgeQuestionUseCase,
-                checkAvailabilityUseCase, answerMixedQuestionUseCase, new AssistantSafetyPolicy());
+                checkAvailabilityUseCase, answerMixedQuestionUseCase, new AssistantSafetyPolicy(),
+                reservationPolicyUseCase, contactFallbackService);
     }
 }
