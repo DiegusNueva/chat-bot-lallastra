@@ -6,17 +6,17 @@ INSERT INTO alojamiento (id, tipo, nombre, descripcion) VALUES
 
 INSERT INTO hotel (id) VALUES (1);
 
-INSERT INTO apartamento (id, capacidad, incremento_cuatro_personas, permite_cama_supletoria) VALUES
-    (2, 4, 20.00, true),
-    (3, 4, 20.00, true),
-    (4, 6, 25.00, true);
+INSERT INTO apartamento (id, disponible, capacidad, incremento_cuatro_personas, permite_cama_supletoria) VALUES
+    (2, false, 4, 20.00, true),
+    (3, true, 4, 20.00, true),
+    (4, true, 6, 25.00, true);
 
 INSERT INTO habitacion (id, disponible, tipo, hotel_id, permite_cama_supletoria) VALUES
     (101, true, 'Doble', 1, true),
     (102, true, 'Doble', 1, true),
     (103, true, 'Doble', 1, false),
     (104, true, 'Doble superior', 1, true),
-    (105, true, 'Individual', 1, false),
+    (105, false, 'Individual', 1, false),
     (106, true, 'Familiar', 1, true),
     (107, true, 'Familiar', 1, true);
 
