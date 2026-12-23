@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 
 @Component
+@SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection")
 public final class SpringAiKnowledgeEmbeddingAdapter implements KnowledgeEmbeddingPort {
     private static final PrivacySafeLogger PRIVACY_LOGGER = new PrivacySafeLogger();
 

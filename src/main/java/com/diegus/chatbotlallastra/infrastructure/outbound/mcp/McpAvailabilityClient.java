@@ -226,6 +226,7 @@ final class McpAvailabilityClient {
         post(message, sessionId, true);
     }
 
+    @SuppressWarnings("HttpHeaderInspection")
     private HttpResponse<String> post(Map<String, ?> message, String sessionId, boolean initialized) {
         try {
             String body = objectMapper.writeValueAsString(message);

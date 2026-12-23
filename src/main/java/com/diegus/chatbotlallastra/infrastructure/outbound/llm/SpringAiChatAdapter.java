@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.stream.Collectors;
 
 @Component
+@SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection")
 public final class SpringAiChatAdapter implements ChatModelPort {
     private static final PrivacySafeLogger PRIVACY_LOGGER = new PrivacySafeLogger();
 
