@@ -112,8 +112,7 @@ select {
   white-space: pre-wrap;
 }
 
-.metadata,
-.privacy {
+.metadata {
   margin-top: 0.9rem;
   padding-top: 0.8rem;
   border-top: 1px solid #e3ebe5;
@@ -130,13 +129,29 @@ select {
   padding-left: 1.2rem;
 }
 
-.privacy {
+.privacy-summary {
   display: grid;
   gap: 0.25rem;
+  margin-top: 1rem;
+  padding: 0.8rem;
+  border: 1px solid #dfe6e1;
+  border-radius: 0.65rem;
+  background: #f7faf8;
   color: #52615b;
+  font-size: 0.87rem;
 }
 
-.privacy a {
+.privacy-summary summary {
+  cursor: pointer;
+  color: #356b58;
+  font-weight: 800;
+}
+
+.privacy-summary p {
+  margin: 0.65rem 0 0;
+}
+
+.privacy-summary a {
   overflow-wrap: anywhere;
   color: #356b58;
 }

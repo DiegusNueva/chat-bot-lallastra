@@ -73,17 +73,6 @@
               <span class="badge warning">{{ state.uiText().confirmation }}</span>
             }
           </div>
-          @if (message.privacyNotice) {
-            <aside class="privacy">
-              <strong>{{ state.uiText().privacy }}</strong>
-              <span>{{ message.privacyNotice.text }} ({{ message.privacyNotice.version }})</span>
-              @if (message.privacyNotice.url) {
-                <a [href]="message.privacyNotice.url" target="_blank" rel="noopener noreferrer">
-                  {{ message.privacyNotice.url }}
-                </a>
-              }
-            </aside>
-          }
         }
       </article>
     }
@@ -122,6 +111,18 @@
         {{ state.uiText().send }}
       </button>
     </form>
+
+    @if (conversationPrivacyNotice; as notice) {
+      <details class="privacy-summary">
+        <summary>{{ state.uiText().privacy }}</summary>
+        <p>{{ notice.text }} ({{ notice.version }})</p>
+        @if (notice.url) {
+          <a [href]="notice.url" target="_blank" rel="noopener noreferrer">
+            {{ notice.url }}
+          </a>
+        }
+      </details>
+    }
   </section>
 
   @if (showScrollToTop) {

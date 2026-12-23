@@ -126,4 +126,42 @@ describe('AppComponent', () => {
     });
     scrollTo.mockRestore();
   });
+
+  it('shows one collapsed privacy notice for the conversation', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+
+    fixture.componentInstance.state.messages.set([
+      {
+        id: 'assistant-1',
+        role: 'assistant',
+        text: 'Primera respuesta',
+        language: 'es',
+        privacyNotice: {
+          text: 'Aviso de privacidad',
+          version: 'v1',
+          url: 'https://privacy.example.test',
+        },
+      },
+      {
+        id: 'assistant-2',
+        role: 'assistant',
+        text: 'Segunda respuesta',
+        language: 'es',
+        privacyNotice: {
+          text: 'Aviso de privacidad',
+          version: 'v1',
+          url: 'https://privacy.example.test',
+        },
+      },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const details = fixture.nativeElement.querySelectorAll('.privacy-summary');
+    expect(details).toHaveLength(1);
+    expect((details[0] as HTMLDetailsElement).open).toBe(false);
+    expect(fixture.nativeElement.querySelectorAll('.message .privacy')).toHaveLength(0);
+
+    scrollTo.mockRestore();
+  });
 });

@@ -9,7 +9,7 @@ import {
   inject,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Accommodation, Language, RequestState } from './chat/chat.models';
+import { Accommodation, Language, PrivacyNotice, RequestState } from './chat/chat.models';
 import { ChatStateService } from './chat/chat-state.service';
 
 @Component({
@@ -95,6 +95,10 @@ export class AppComponent implements AfterViewChecked {
 
   get hasMessages(): boolean {
     return this.state.messages().length > 0;
+  }
+
+  get conversationPrivacyNotice(): PrivacyNotice | undefined {
+    return this.state.messages().find((message) => message.privacyNotice)?.privacyNotice;
   }
 
   private scrollToBottom(): void {
