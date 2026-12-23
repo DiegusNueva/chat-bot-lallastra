@@ -86,7 +86,7 @@ and row mappings remain in infrastructure.
 | `hotel` / Hotel record | `id` integer PK/FK to `alojamiento.id` | One subtype record for the hotel accommodation |
 | `habitacion` / Room record | `id` integer PK, `disponible` boolean, `tipo` string, `hotel_id` FK, `permite_cama_supletoria` boolean | `disponible` is static catalog data, not date-specific occupancy |
 | `precio_habitacion` / Room seasonal rate | `habitacion_id` FK, `temporada`, `precio_base` decimal, `cama_supletoria` decimal | One row per room and season; `temporada` is `ALTA`, `MEDIA`, or `BAJA`; amounts are non-negative |
-| `apartamento` / Apartment record | `id` integer PK/FK to `alojamiento.id`, `capacidad` positive integer, `incremento_cuatro_personas` decimal, `permite_cama_supletoria` boolean | One subtype record per apartment |
+| `apartamento` / Apartment record | `id` integer PK/FK to `alojamiento.id`, `disponible` boolean, `capacidad` positive integer, `incremento_cuatro_personas` decimal, `permite_cama_supletoria` boolean | One subtype record per apartment; `disponible` is static catalog data, not date-specific occupancy |
 | `precio_apartamento` / Apartment seasonal rate | `apartamento_id` FK, `temporada`, `precio_noche` decimal | One row per apartment and season; `temporada` is `ALTA`, `MEDIA`, or `BAJA`; amount is non-negative |
 
 Seeded IDs and values are fixed by the supplied dataset. Catalog results use the
