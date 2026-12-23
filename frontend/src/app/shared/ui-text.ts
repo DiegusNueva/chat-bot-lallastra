@@ -31,6 +31,7 @@ export const UI_TEXT = {
     noMessages: 'Todavía no hay mensajes. ¿En qué podemos ayudarte?',
     guest: 'Tú',
     assistant: 'La Llastra',
+    scrollToTop: 'Volver al comienzo',
   },
   en: {
     title: 'La Llastra assistant',
@@ -60,6 +61,7 @@ export const UI_TEXT = {
     noMessages: 'No messages yet. How can we help?',
     guest: 'You',
     assistant: 'La Llastra',
+    scrollToTop: 'Back to top',
   },
 } as const;
 

@@ -122,4 +122,16 @@
       </button>
     </form>
   </section>
+
+  @if (showScrollToTop) {
+    <button
+      class="scroll-top-button"
+      type="button"
+      [attr.aria-label]="state.uiText().scrollToTop"
+      [title]="state.uiText().scrollToTop"
+      (click)="scrollToTop()"
+    >
+      <span aria-hidden="true">↑</span>
+    </button>
+  }
 </div>

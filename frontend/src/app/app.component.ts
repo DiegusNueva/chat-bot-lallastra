@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { AfterViewChecked, Component, HostListener, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Accommodation, Language } from './chat/chat.models';
 import { ChatStateService } from './chat/chat-state.service';
@@ -11,8 +11,22 @@ import { ChatStateService } from './chat/chat-state.service';
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
 })
-export class AppComponent {
+export class AppComponent implements AfterViewChecked {
   readonly state = inject(ChatStateService);
+  showScrollToTop = false;
+  private renderedMessageCount = 0;
+
+  ngAfterViewChecked(): void {
+    const messageCount = this.state.messages().length;
+    if (messageCount === this.renderedMessageCount) {
+      return;
+    }
+
+    this.renderedMessageCount = messageCount;
+    if (messageCount > 0) {
+      queueMicrotask(() => this.scrollToBottom());
+    }
+  }
 
   send(): void {
     this.state.send();
@@ -24,6 +38,15 @@ export class AppComponent {
     }
     event.preventDefault();
     this.send();
+  }
+
+  @HostListener('window:scroll')
+  onWindowScroll(): void {
+    this.showScrollToTop = window.scrollY > 240;
+  }
+
+  scrollToTop(): void {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   selectLanguage(language: string): void {
@@ -49,5 +72,13 @@ export class AppComponent {
 
   get hasMessages(): boolean {
     return this.state.messages().length > 0;
+  }
+
+  private scrollToBottom(): void {
+    const documentHeight = Math.max(
+      document.body.scrollHeight,
+      document.documentElement.scrollHeight,
+    );
+    window.scrollTo({ top: documentHeight, behavior: 'smooth' });
   }
 }

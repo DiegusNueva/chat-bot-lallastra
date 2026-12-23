@@ -240,6 +240,24 @@ button:disabled {
   text-decoration: underline;
 }
 
+.scroll-top-button {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 10;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border: 1px solid #b5c8bb;
+  border-radius: 50%;
+  background: #fff;
+  color: #356b58;
+  box-shadow: 0 0.25rem 0.8rem #25362e26;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -265,5 +283,10 @@ button:disabled {
 
   .send-button {
     width: 100%;
+  }
+
+  .scroll-top-button {
+    right: 1rem;
+    bottom: 1rem;
   }
 }

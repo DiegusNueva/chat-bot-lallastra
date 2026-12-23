@@ -48,4 +48,40 @@ describe('AppComponent', () => {
     expect(send).toHaveBeenCalledOnce();
     expect(shiftEnter.defaultPrevented).toBe(false);
   });
+
+  it('shows a back-to-top button after scrolling and scrolls to the top when clicked', () => {
+    const component = fixture.componentInstance;
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 300 });
+    component.onWindowScroll();
+    fixture.detectChanges();
+
+    const button = fixture.nativeElement.querySelector(
+      '.scroll-top-button',
+    ) as HTMLButtonElement | null;
+    expect(button).not.toBeNull();
+    expect(button?.getAttribute('aria-label')).toBe('Volver al comienzo');
+
+    button?.click();
+
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+    scrollTo.mockRestore();
+  });
+
+  it('scrolls to the latest message when the conversation grows', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+
+    fixture.componentInstance.state.messages.set([
+      { id: 'message-1', role: 'guest', text: 'Hola', language: 'es' },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(scrollTo).toHaveBeenCalledWith({
+      top: expect.any(Number),
+      behavior: 'smooth',
+    });
+    scrollTo.mockRestore();
+  });
 });
