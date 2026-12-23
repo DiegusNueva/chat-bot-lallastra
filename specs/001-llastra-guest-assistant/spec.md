@@ -35,6 +35,10 @@
   catálogo? → A: Los saludos, despedidas y agradecimientos deben pasar por el modelo de chat para
   responder de forma natural; las preguntas sobre el catálogo también deben pasar por el modelo,
   usando los datos persistidos como evidencia y sin mostrar una serialización cruda de la BBDD.
+- Q: ¿Cuándo debe informar el asistente del suplemento de Booking? → A: Solo cuando el huésped
+  pregunte explícitamente por hacer o realizar una reserva a través de Booking; debe indicar que
+  se aplican 5 EUR adicionales y no debe añadir ese suplemento a consultas generales de precios,
+  disponibilidad o información sobre Booking.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -133,6 +137,7 @@ A guest asks an out-of-scope question, attempts to obtain internal information, 
 - **FR-005**: The system MUST retrieve curated website information for questions about published prices, location, services, rooms, capacity, policies, and frequently asked questions.
 - **FR-005a**: The system MUST pass supported guest questions through the configured chat model to produce the final guest-facing answer. Persisted catalog data and retrieved website content MUST be supplied as evidence; the service MUST NOT expose raw database serialization as the final answer.
 - **FR-005b**: Greetings, farewells, thanks, and brief social exchanges MUST be passed through the configured chat model and answered naturally in the requested language without requiring accommodation evidence.
+- **FR-005c**: When a guest explicitly asks to make a reservation through Booking, the system MUST state that the Booking reservation has a fixed additional surcharge of 5 EUR. The system MUST NOT add or mention this surcharge for general price, availability, or Booking-information questions that do not request a Booking reservation.
 - **FR-006**: The system MUST NOT present a price, policy, or service detail as confirmed unless it is supported by curated information.
 - **FR-007**: The system MUST ask for clarification when a question cannot be reliably attributed to one of the accommodations.
 - **FR-008**: The system MUST query Mister Plan as the primary operational availability source when a complete query is provided and Mister Plan is enabled.
