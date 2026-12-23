@@ -20,8 +20,5 @@ public record GuestReply(
         if (grounded && (fallback || sources.isEmpty())) {
             throw new IllegalArgumentException("Grounded answers require sources and cannot be fallbacks");
         }
-        if (fallback && grounded) {
-            throw new IllegalArgumentException("Fallback answers cannot be grounded");
-        }
     }
 }

@@ -68,9 +68,6 @@ public final class PgVectorKnowledgeAdapter implements KnowledgeSearchPort, Know
                     PrivacySafeLogger.Adapter.KNOWLEDGE_RETRIEVAL, PrivacySafeLogger.Reason.PROVIDER_ERROR);
             throw exception;
         }
-        if (documents == null) {
-            return List.of();
-        }
         return documents.stream()
                 .filter(document -> accommodation.name().equals(document.getMetadata().get("accommodation")))
                 .map(this::fromDocument)

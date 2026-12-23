@@ -7,6 +7,7 @@ import com.diegus.chatbotlallastra.infrastructure.observability.PrivacySafeLogge
 import com.diegus.chatbotlallastra.infrastructure.outbound.knowledge.CancelableCall;
 import com.diegus.chatbotlallastra.infrastructure.outbound.knowledge.KnowledgeCallTimeoutException;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -67,11 +68,7 @@ public final class SpringAiChatAdapter implements ChatModelPort {
                         + "\n\nEvidence:\n" + context)));
         try {
             return CancelableCall.call(() -> {
-                String answer = chatModel.call(prompt).getResult().getOutput().getText();
-                if (answer == null || answer.isBlank()) {
-                    throw new IllegalStateException("The selected model returned no answer");
-                }
-                return answer.strip();
+                return answerText(chatModel.call(prompt), "The selected model returned no answer");
             }, timeout);
         } catch (KnowledgeCallTimeoutException exception) {
             PRIVACY_LOGGER.degraded(PrivacySafeLogger.Adapter.LANGUAGE_MODEL, PrivacySafeLogger.Reason.TIMEOUT);
@@ -90,17 +87,24 @@ public final class SpringAiChatAdapter implements ChatModelPort {
                 new UserMessage(instruction)));
         try {
             return CancelableCall.call(() -> {
-                String answer = chatModel.call(prompt).getResult().getOutput().getText();
-                if (answer == null || answer.isBlank()) {
-                    throw new IllegalStateException("The selected model returned no structured output");
-                }
-                return answer.strip();
+                return answerText(chatModel.call(prompt), "The selected model returned no structured output");
             }, timeout);
         } catch (RuntimeException exception) {
             PRIVACY_LOGGER.degraded(
                     PrivacySafeLogger.Adapter.STRUCTURED_CLASSIFICATION, PrivacySafeLogger.Reason.PROVIDER_ERROR);
             throw exception;
         }
+    }
+
+    private String answerText(ChatResponse response, String emptyAnswerMessage) {
+        if (response == null || response.getResult() == null || response.getResult().getOutput() == null) {
+            throw new IllegalStateException(emptyAnswerMessage);
+        }
+        String answer = response.getResult().getOutput().getText();
+        if (answer == null || answer.isBlank()) {
+            throw new IllegalStateException(emptyAnswerMessage);
+        }
+        return answer.strip();
     }
 
     private static String loadPrompt() {

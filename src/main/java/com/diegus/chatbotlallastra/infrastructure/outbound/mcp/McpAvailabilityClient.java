@@ -15,6 +15,7 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,8 @@ import java.util.concurrent.atomic.AtomicLong;
 
 final class McpAvailabilityClient {
     private static final String PROTOCOL_VERSION = "2025-03-26";
+    private static final String SESSION_ID_HEADER = "Mcp-Session-Id";
+    private static final String PROTOCOL_VERSION_HEADER = "MCP-Protocol-Version";
     private static final List<String> REQUIRED_FIELDS =
             List.of("checkIn", "checkOut", "adults", "accommodationType");
     private static final Set<String> SUPPORTED_FIELDS =
@@ -107,7 +110,7 @@ final class McpAvailabilityClient {
         if (body.path("error").isObject()) {
             throw AvailabilitySourceException.failure();
         }
-        return new McpReply(body, response.headers().firstValue("Mcp-Session-Id").orElse(null));
+        return new McpReply(body, response.headers().firstValue(SESSION_ID_HEADER).orElse(null));
     }
 
     private void addTools(JsonNode listing, List<JsonNode> discoveredTools) {
@@ -157,7 +160,7 @@ final class McpAvailabilityClient {
                 || !supports(properties, "accommodationType", "string")) {
             return null;
         }
-        List<String> required = new ArrayList<>();
+        Set<String> required = new HashSet<>();
         JsonNode requiredNode = schema.path("required");
         if (requiredNode.isArray()) {
             requiredNode.forEach(value -> {
@@ -230,7 +233,6 @@ final class McpAvailabilityClient {
         post(message, sessionId, true);
     }
 
-    @SuppressWarnings("HttpHeaderInspection")
     private HttpResponse<String> post(Map<String, ?> message, String sessionId, boolean initialized) {
         try {
             String body = objectMapper.writeValueAsString(message);
@@ -241,10 +243,10 @@ final class McpAvailabilityClient {
                     .POST(HttpRequest.BodyPublishers.ofString(body));
             headers.forEach(request::header);
             if (sessionId != null && !sessionId.isBlank()) {
-                request.header("Mcp-Session-Id", sessionId);
+                request.header(SESSION_ID_HEADER, sessionId);
             }
             if (initialized) {
-                request.header("MCP-Protocol-Version", PROTOCOL_VERSION);
+                request.header(PROTOCOL_VERSION_HEADER, PROTOCOL_VERSION);
             }
             CompletableFuture<HttpResponse<String>> pending =
                     httpClient.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString());

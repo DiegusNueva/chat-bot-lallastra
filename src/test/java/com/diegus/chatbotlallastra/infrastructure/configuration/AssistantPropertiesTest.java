@@ -31,9 +31,9 @@ class AssistantPropertiesTest {
             AssistantProperties properties = context.getBean(AssistantProperties.class);
             assertThat(properties.ai().chatProvider()).isEqualTo("ollama");
             assertThat(properties.ai().embeddingProvider()).isEqualTo("ollama");
-            assertThat(context.getEnvironment().getProperty("spring.ai.ollama.chat.options.model"))
+            assertThat(context.getEnvironment().getProperty("spring.ai.ollama.chat.model"))
                     .isEqualTo("llama3.1");
-            assertThat(context.getEnvironment().getProperty("spring.ai.ollama.embedding.options.model"))
+            assertThat(context.getEnvironment().getProperty("spring.ai.ollama.embedding.model"))
                     .isEqualTo("nomic-embed-text");
         });
 
@@ -44,9 +44,9 @@ class AssistantPropertiesTest {
                     AssistantProperties properties = context.getBean(AssistantProperties.class);
                     assertThat(properties.ai().chatProvider()).isEqualTo("openai");
                     assertThat(properties.ai().embeddingProvider()).isEqualTo("openai");
-                    assertThat(context.getEnvironment().getProperty("spring.ai.openai.chat.options.model"))
+                    assertThat(context.getEnvironment().getProperty("spring.ai.openai.chat.model"))
                             .isEqualTo("gpt-4o-mini");
-                    assertThat(context.getEnvironment().getProperty("spring.ai.openai.embedding.options.model"))
+                    assertThat(context.getEnvironment().getProperty("spring.ai.openai.embedding.model"))
                             .isEqualTo("text-embedding-3-small");
                 });
 
@@ -120,13 +120,13 @@ class AssistantPropertiesTest {
                     assertThat(properties.privacyNotice().text()).isEqualTo(RETENTION_NOTICE);
                     assertThat(properties.privacyNotice().version()).isEqualTo("v1");
                     assertThat(properties.privacyNotice().url()).isEqualTo("https://privacy.invalid/notice");
-                    assertThat(context.getEnvironment().getProperty("spring.ai.ollama.chat.options.model"))
+                    assertThat(context.getEnvironment().getProperty("spring.ai.ollama.chat.model"))
                             .isEqualTo("local-chat-test");
-                    assertThat(context.getEnvironment().getProperty("spring.ai.ollama.embedding.options.model"))
+                    assertThat(context.getEnvironment().getProperty("spring.ai.ollama.embedding.model"))
                             .isEqualTo("local-embedding-test");
-                    assertThat(context.getEnvironment().getProperty("spring.ai.openai.chat.options.model"))
+                    assertThat(context.getEnvironment().getProperty("spring.ai.openai.chat.model"))
                             .isEqualTo("cloud-chat-test");
-                    assertThat(context.getEnvironment().getProperty("spring.ai.openai.embedding.options.model"))
+                    assertThat(context.getEnvironment().getProperty("spring.ai.openai.embedding.model"))
                             .isEqualTo("cloud-embedding-test");
                     assertThat(context.getEnvironment().getProperty("spring.ai.openai.base-url"))
                             .isEqualTo("https://openai.invalid");
