@@ -1,0 +1,124 @@
+<div class="page-shell">
+  <header class="hero">
+    <div>
+      <p class="eyebrow">LA LLASTRA</p>
+      <h1>{{ state.uiText().title }}</h1>
+      <p class="subtitle">{{ state.uiText().subtitle }}</p>
+    </div>
+    <button class="secondary-button" type="button" (click)="state.newConversation()">
+      {{ state.uiText().newConversation }}
+    </button>
+  </header>
+
+  <section class="preferences" [attr.aria-label]="state.uiText().accommodation + ' / ' + state.uiText().language">
+    <label>
+      <span>{{ state.uiText().language }}</span>
+      <select
+        [value]="state.preferences().language"
+        (change)="selectLanguage($any($event.target).value)"
+      >
+        <option value="es">{{ state.uiText().spanish }}</option>
+        <option value="en">{{ state.uiText().english }}</option>
+      </select>
+    </label>
+    <label>
+      <span>{{ state.uiText().accommodation }}</span>
+      <select
+        [value]="state.preferences().accommodation ?? ''"
+        (change)="selectAccommodation($any($event.target).value)"
+      >
+        <option value="">{{ state.uiText().unspecified }}</option>
+        <option value="hotel-rural">{{ state.uiText().hotel }}</option>
+        <option value="apartamentos">{{ state.uiText().apartments }}</option>
+      </select>
+    </label>
+  </section>
+
+  <main class="conversation" aria-live="polite">
+    @if (!hasMessages) {
+      <p class="empty-state">{{ state.uiText().noMessages }}</p>
+    }
+
+    @for (message of state.messages(); track message.id) {
+      <article class="message" [class.guest-message]="message.role === 'guest'">
+        <p class="message-role">
+          {{ message.role === 'guest' ? state.uiText().guest : state.uiText().assistant }}
+        </p>
+        <p class="message-text">{{ message.text }}</p>
+
+        @if (message.role === 'assistant') {
+          @if (message.sources?.length) {
+            <section class="metadata">
+              <h2>{{ state.uiText().sources }}</h2>
+              <ul>
+                @for (source of message.sources; track source.label + (source.reference ?? '')) {
+                  <li>
+                    {{ source.label }}
+                    @if (source.reference) {
+                      <span> — {{ source.reference }}</span>
+                    }
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+          <div class="badges">
+            @if (message.grounded) {
+              <span class="badge">{{ state.uiText().grounded }}</span>
+            }
+            @if (message.fallback) {
+              <span class="badge warning">{{ state.uiText().fallback }}</span>
+            }
+            @if (message.confirmationRequired) {
+              <span class="badge warning">{{ state.uiText().confirmation }}</span>
+            }
+          </div>
+          @if (message.privacyNotice) {
+            <aside class="privacy">
+              <strong>{{ state.uiText().privacy }}</strong>
+              <span>{{ message.privacyNotice.text }} ({{ message.privacyNotice.version }})</span>
+              @if (message.privacyNotice.url) {
+                <a [href]="message.privacyNotice.url" target="_blank" rel="noopener noreferrer">
+                  {{ message.privacyNotice.url }}
+                </a>
+              }
+            </aside>
+          }
+        }
+      </article>
+    }
+  </main>
+
+  <section class="composer">
+    @if (isLoading) {
+      <p class="status" role="status">{{ state.uiText().loading }}</p>
+    }
+    @if (errorMessage) {
+      <div class="error" role="alert">
+        <span>{{ errorMessage }}</span>
+        <button type="button" class="link-button" (click)="state.retry()">
+          {{ state.uiText().retry }}
+        </button>
+      </div>
+    }
+    @if (state.validationMessage(); as validation) {
+      <p class="validation" role="alert">{{ validation }}</p>
+    }
+    <form (ngSubmit)="send()">
+      <label class="sr-only" for="message">{{ state.uiText().messageLabel }}</label>
+      <textarea
+        id="message"
+        name="message"
+        rows="3"
+        maxlength="4000"
+        [placeholder]="state.uiText().placeholder"
+        [ngModel]="state.draft()"
+        (ngModelChange)="state.setDraft($event)"
+        [disabled]="isLoading"
+      ></textarea>
+      <button class="send-button" type="submit" [disabled]="isLoading || !state.draft().trim()">
+        {{ state.uiText().send }}
+      </button>
+    </form>
+  </section>
+</div>
