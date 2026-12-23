@@ -9,11 +9,14 @@ import com.diegus.chatbotlallastra.domain.port.out.ChatModelPort;
 import com.diegus.chatbotlallastra.domain.port.out.KnowledgeSearchPort;
 import com.diegus.chatbotlallastra.domain.port.out.PropertyCatalogPort;
 
+import java.math.RoundingMode;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.text.Normalizer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public final class AnswerKnowledgeQuestionUseCase {
     private final KnowledgeSearchPort knowledgeSearch;
@@ -48,6 +51,11 @@ public final class AnswerKnowledgeQuestionUseCase {
             return clarification(language);
         }
         try {
+            GuestReply catalogReply = catalogReplyIfApplicable(question, accommodation, language);
+            if (catalogReply != null) {
+                return catalogReply;
+            }
+
             List<KnowledgeDocument> evidence = knowledgeSearch.search(question, accommodation).stream()
                     .filter(document -> document.accommodation() == accommodation)
                     .filter(document -> document.source().type() == SourceType.WEB)
@@ -68,6 +76,27 @@ public final class AnswerKnowledgeQuestionUseCase {
         } catch (RuntimeException exception) {
             return fallback(language);
         }
+    }
+
+    private GuestReply catalogReplyIfApplicable(
+            String question,
+            AccommodationId accommodation,
+            Locale language) {
+        return isCatalogQuestion(question) ? catalogReply(accommodation, language) : null;
+    }
+
+    private boolean isCatalogQuestion(String question) {
+        String normalized = Normalizer.normalize(question, Normalizer.Form.NFKD)
+                .replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT);
+        return Stream.of(
+                "precio", "precios", "tarifa", "tarifas", "coste", "cuanto cuesta",
+                "price", "prices", "rate", "rates", "cost",
+                "habitacion", "habitaciones", "room", "rooms",
+                "apartamento", "apartamentos", "apartment", "apartments",
+                "temporada", "temporadas", "season", "seasons",
+                "capacidad", "capacity", "cama supletoria", "extra bed")
+                .anyMatch(normalized::contains);
     }
 
     private GuestReply catalogReply(AccommodationId accommodation, Locale language) {
@@ -108,14 +137,17 @@ public final class AnswerKnowledgeQuestionUseCase {
                     .collect(Collectors.joining("; ")));
         }
         answer.append(isSpanish(language)
-                ? " Los precios se muestran por temporada y no incluyen suplementos combinados."
-                : " Prices are listed by season and supplements are not combined into a total.");
+                ? " Los precios se muestran por temporada. No hay una regla configurada para convertir"
+                        + " fechas como julio a una temporada ni para calcular un total del periodo."
+                        + " Los suplementos se muestran por separado."
+                : " Prices are listed by season. No rule is configured to map dates such as July"
+                        + " to a season or calculate a period total. Supplements are shown separately.");
         return new GuestReply(answer.toString(), List.of(
                 new SourceAttribution(SourceType.PROPERTY_CATALOG, "property-catalog", null)), true, false);
     }
 
     private String formatMoney(java.math.BigDecimal amount) {
-        return amount.setScale(2).toPlainString();
+        return amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
     }
 
     private GuestReply clarification(Locale language) {

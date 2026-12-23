@@ -23,7 +23,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AnswerKnowledgeQuestionUseCaseTest {
@@ -36,7 +35,7 @@ class AnswerKnowledgeQuestionUseCaseTest {
     void setUp() {
         searchPort = mock(KnowledgeSearchPort.class);
         chatModel = mock(ChatModelPort.class);
-        fallbackService = new ContactFallbackService(() -> List.of());
+        fallbackService = new ContactFallbackService(List::of);
         useCase = new AnswerKnowledgeQuestionUseCase(searchPort, chatModel, fallbackService);
     }
 
@@ -115,8 +114,10 @@ class AnswerKnowledgeQuestionUseCaseTest {
                 "¿Cuánto cuesta una habitación?", AccommodationId.HOTEL_RURAL, Locale.forLanguageTag("es"));
 
         assertThat(reply.answer()).contains("110.00 EUR", "suplemento cama supletoria: 25.00 EUR");
+        assertThat(reply.answer()).contains("por temporada", "convertir fechas");
         assertThat(reply.sources()).extracting(SourceAttribution::type)
                 .containsExactly(SourceType.PROPERTY_CATALOG);
         assertThat(reply.fallback()).isFalse();
+        org.mockito.Mockito.verifyNoInteractions(chatModel);
     }
 }
