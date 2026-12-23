@@ -31,6 +31,10 @@
 - Q: ¿Debe el frontend ofrecer una acción visible para reiniciar la conversación y generar un `sessionId` nuevo, además de conservar el actual en `localStorage`? → A: Sí, añadir “Nueva conversación”; elimina el `sessionId` guardado, crea uno nuevo y limpia los mensajes visibles.
 - Q: Cuando falle una petición al backend, ¿cómo debe recuperarse el frontend? → A: Mostrar el error en la conversación, conservar el texto y permitir “Reintentar” sin enviar duplicados automáticamente.
 - Q: Cuando el huésped cambie el idioma, ¿debe aplicarse solo a los mensajes nuevos o también traducir los mensajes ya mostrados? → A: Aplicar el idioma seleccionado solo a los mensajes nuevos y mantener intactos los mensajes anteriores.
+- Q: ¿Cómo debe responder el asistente a un saludo como “Hola” y cómo debe presentar los datos del
+  catálogo? → A: Los saludos, despedidas y agradecimientos deben pasar por el modelo de chat para
+  responder de forma natural; las preguntas sobre el catálogo también deben pasar por el modelo,
+  usando los datos persistidos como evidencia y sin mostrar una serialización cruda de la BBDD.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -40,13 +44,14 @@ A guest starts or continues a conversation and asks about services, location, pu
 
 **Why this priority**: This is the primary use case and enables the assistant to answer common questions without taking reservations or registering the guest.
 
-**Independent Test**: Submit representative questions about each accommodation and verify that each answer matches curated information, identifies its source, and does not invent facts.
+**Independent Test**: Submit representative questions about each accommodation and verify that each answer matches curated information, identifies its source, is phrased naturally by the configured chat model, and does not invent facts.
 
 **Acceptance Scenarios**:
 
 1. **Given** a new session and a question about Hotel Rural services, **When** relevant information has been indexed, **Then** the assistant answers in Spanish or English using that information and identifies the website as its source.
 2. **Given** a question that could refer to either accommodation without specifying one, **When** the intent could apply to both, **Then** the assistant asks a brief clarifying question or explains what information it can provide for each accommodation.
 3. **Given** a question for which there is insufficient information, **When** the guest requests an answer, **Then** the assistant clearly states that it cannot confirm it and offers direct contact.
+4. **Given** a guest sends a greeting or another brief social exchange, **When** the model is available, **Then** the assistant answers naturally in the requested language without inventing accommodation facts.
 
 ---
 
@@ -126,6 +131,8 @@ A guest asks an out-of-scope question, attempts to obtain internal information, 
 - **FR-003**: The response MUST include the answer text, consulted sources, and an indicator that the answer is grounded or a fallback.
 - **FR-004**: The system MUST respond in at least Spanish and English, following the user's language.
 - **FR-005**: The system MUST retrieve curated website information for questions about published prices, location, services, rooms, capacity, policies, and frequently asked questions.
+- **FR-005a**: The system MUST pass supported guest questions through the configured chat model to produce the final guest-facing answer. Persisted catalog data and retrieved website content MUST be supplied as evidence; the service MUST NOT expose raw database serialization as the final answer.
+- **FR-005b**: Greetings, farewells, thanks, and brief social exchanges MUST be passed through the configured chat model and answered naturally in the requested language without requiring accommodation evidence.
 - **FR-006**: The system MUST NOT present a price, policy, or service detail as confirmed unless it is supported by curated information.
 - **FR-007**: The system MUST ask for clarification when a question cannot be reliably attributed to one of the accommodations.
 - **FR-008**: The system MUST query Mister Plan as the primary operational availability source when a complete query is provided and Mister Plan is enabled.
