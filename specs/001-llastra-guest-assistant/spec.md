@@ -26,6 +26,11 @@
 - Q: Cuando ambas integraciones de reservas están deshabilitadas, ¿qué tipo de consultas debe contestar el servicio desde los datos persistidos? → A: Usar los datos persistidos del alojamiento, habitaciones/apartamentos y precios por temporada, pero no confirmar disponibilidad para fechas concretas.
 - Q: Si el huésped pregunta el precio para unas fechas, pero los datos persistidos solo definen temporadas sin indicar sus rangos de fechas, ¿qué debe responder el servicio? → A: Mostrar los precios disponibles separados por temporada y aclarar que no se puede asociar una temporada a esas fechas.
 - Q: ¿Debe el servicio calcular un precio total según el número de huéspedes y el uso de cama supletoria, o limitarse a mostrar los precios y suplementos tal como están guardados? → A: Mostrar el precio base/de noche y los suplementos por separado, sin sumarlos en un total hasta que se definan sus reglas de aplicación.
+- Q: ¿Cómo debe organizarse el mini frontend Angular para interactuar con este backend? → A: Como una feature independiente con su propia especificación, tareas y validación.
+- Q: ¿El mini frontend debe incluir campos explícitos para fechas, adultos y edades de niños, o debe limitarse al chat con idioma y alojamiento? → A: Solo chat, selección de idioma y alojamiento; los datos de disponibilidad se proporcionan en la conversación.
+- Q: ¿Debe el frontend ofrecer una acción visible para reiniciar la conversación y generar un `sessionId` nuevo, además de conservar el actual en `localStorage`? → A: Sí, añadir “Nueva conversación”; elimina el `sessionId` guardado, crea uno nuevo y limpia los mensajes visibles.
+- Q: Cuando falle una petición al backend, ¿cómo debe recuperarse el frontend? → A: Mostrar el error en la conversación, conservar el texto y permitir “Reintentar” sin enviar duplicados automáticamente.
+- Q: Cuando el huésped cambie el idioma, ¿debe aplicarse solo a los mensajes nuevos o también traducir los mensajes ya mostrados? → A: Aplicar el idioma seleccionado solo a los mensajes nuevos y mantener intactos los mensajes anteriores.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -175,6 +180,11 @@ A guest asks an out-of-scope question, attempts to obtain internal information, 
 - Providing an administration panel to edit website content or availability.
 - Writing or modifying data in Mister Plan or Booking.
 - Integrating external conversational channels, including WhatsApp, Telegram, social networks, and native mobile applications. WhatsApp is offered only as an alternative contact option with the configured number displayed as text; conversational WhatsApp channels and webhooks are not used.
+- Implementing the web frontend within this backend feature; it will be developed as an independent feature with its own specification and validation cycle.
+- Adding explicit date, adult-count, or children's-age fields to the first frontend iteration; availability details will be entered through the conversation.
+- Reusing the current conversation after the guest selects “Nueva conversación”; that action starts a new `sessionId`, clears the visible messages, and replaces the stored identifier.
+- Automatically resending a failed chat request; the frontend must preserve the text and require an explicit “Reintentar” action.
+- Translating previously displayed messages when the language changes; the selected language applies only to new messages.
 - Recommending external tourist destinations or activities unrelated to content selected from the business websites.
 - Supporting languages other than Spanish and English in the first iteration.
 
