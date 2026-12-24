@@ -66,6 +66,13 @@ The application currently starts as a minimal Spring Boot service; guest-facing 
 
 Use `./mvnw test` on macOS or Linux.
 
+### GitHub Actions CI
+
+The `CI - Java` workflow runs on pushes to `main` and `develop`, pull requests
+targeting either branch, and manual dispatches. It validates Maven tests, CodeQL
+SAST, Java dependency vulnerabilities, and the Docker image. It does not publish
+to ECR or deploy; those steps will be added separately.
+
 ## Spec-Driven Development
 
 Feature work follows a specification-first workflow: define the user need, clarify requirements, create a technical plan and task list, then implement and validate the work. Spec-Kit configuration and templates are in `.specify/`, with project skills in `.github/skills/`.
