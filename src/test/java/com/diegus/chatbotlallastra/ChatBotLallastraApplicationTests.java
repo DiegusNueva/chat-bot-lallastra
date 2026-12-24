@@ -17,6 +17,9 @@ import org.springframework.ai.vectorstore.VectorStore;
         "spring.ai.model.decision=none",
         "spring.ai.model.moderation=none",
         "spring.ai.model.image=none",
+        "assistant.privacy-notice.text=30 d\u00edas desde tu \u00faltima actividad. Retention is kept for 30 days after your last activity.",
+        "assistant.privacy-notice.version=test",
+        "assistant.privacy-notice.url=https://privacy.example.test/notice",
         "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration"
 })
 class ChatBotLallastraApplicationTests {

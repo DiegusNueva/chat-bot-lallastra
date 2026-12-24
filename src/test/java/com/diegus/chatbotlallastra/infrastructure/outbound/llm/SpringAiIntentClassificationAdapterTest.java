@@ -10,7 +10,8 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -77,19 +78,19 @@ class SpringAiIntentClassificationAdapterTest {
     }
 
     @Test
-    void providerFailureAndTimeoutBecomeUnclearAndCancelTheClassificationCall() {
+    void providerFailureAndTimeoutBecomeUnclearAndCancelTheClassificationCall() throws InterruptedException {
         ChatModelPort failingModel = mock(ChatModelPort.class);
         when(failingModel.generateStructured(anyString(), any())).thenThrow(new IllegalStateException());
         assertThat(adapter(failingModel).classify("Is it open?", Locale.ENGLISH).type())
                 .isEqualTo(GuestIntent.Type.UNCLEAR);
 
         ChatModelPort delayedModel = mock(ChatModelPort.class);
-        AtomicBoolean interrupted = new AtomicBoolean();
+        CountDownLatch interrupted = new CountDownLatch(1);
         when(delayedModel.generateStructured(anyString(), any())).thenAnswer(invocation -> {
             try {
                 Thread.sleep(1000);
             } catch (InterruptedException exception) {
-                interrupted.set(true);
+                interrupted.countDown();
                 throw exception;
             }
             return "{}";
@@ -99,7 +100,7 @@ class SpringAiIntentClassificationAdapterTest {
 
         assertThat(shortTimeout.classify("Is it open?", Locale.ENGLISH).type())
                 .isEqualTo(GuestIntent.Type.UNCLEAR);
-        assertThat(interrupted).isTrue();
+        assertThat(interrupted.await(1, TimeUnit.SECONDS)).isTrue();
     }
 
     private SpringAiIntentClassificationAdapter adapter(ChatModelPort model) {
