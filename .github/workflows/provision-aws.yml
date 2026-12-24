@@ -1,0 +1,748 @@
+name: Provision AWS Infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Action to perform
+        required: true
+        default: create
+        type: choice
+        options:
+          - create
+          - destroy
+
+# Repository variables used by this workflow:
+# Required: AWS_REGION, EKS_CLUSTER_NAME, ECR_REPOSITORY_NAME
+# Optional: EKS_NODE_GROUP_NAME, EKS_NODE_INSTANCE_TYPE, EKS_NODE_MIN_SIZE,
+# EKS_NODE_DESIRED_SIZE, EKS_NODE_MAX_SIZE, EKS_KUBERNETES_VERSION,
+# EKS_PUBLIC_ACCESS_CIDRS, EKS_VPC_CIDR, EKS_PUBLIC_SUBNET_1_CIDR,
+# EKS_PUBLIC_SUBNET_2_CIDR, EKS_CLUSTER_ROLE_NAME, EKS_NODE_ROLE_NAME
+#
+# Repository secrets used by this workflow:
+# AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  EKS_CLUSTER_NAME: ${{ vars.EKS_CLUSTER_NAME }}
+  ECR_REPOSITORY_NAME: ${{ vars.ECR_REPOSITORY_NAME }}
+  EKS_NODE_GROUP_NAME: ${{ vars.EKS_NODE_GROUP_NAME }}
+  EKS_NODE_INSTANCE_TYPE: ${{ vars.EKS_NODE_INSTANCE_TYPE }}
+  EKS_NODE_MIN_SIZE: ${{ vars.EKS_NODE_MIN_SIZE }}
+  EKS_NODE_DESIRED_SIZE: ${{ vars.EKS_NODE_DESIRED_SIZE }}
+  EKS_NODE_MAX_SIZE: ${{ vars.EKS_NODE_MAX_SIZE }}
+  EKS_KUBERNETES_VERSION: ${{ vars.EKS_KUBERNETES_VERSION }}
+  EKS_PUBLIC_ACCESS_CIDRS: ${{ vars.EKS_PUBLIC_ACCESS_CIDRS }}
+  EKS_VPC_CIDR: ${{ vars.EKS_VPC_CIDR }}
+  EKS_PUBLIC_SUBNET_1_CIDR: ${{ vars.EKS_PUBLIC_SUBNET_1_CIDR }}
+  EKS_PUBLIC_SUBNET_2_CIDR: ${{ vars.EKS_PUBLIC_SUBNET_2_CIDR }}
+  EKS_CLUSTER_ROLE_NAME: ${{ vars.EKS_CLUSTER_ROLE_NAME }}
+  EKS_NODE_ROLE_NAME: ${{ vars.EKS_NODE_ROLE_NAME }}
+
+jobs:
+  create:
+    name: AWS - Create infrastructure
+    if: ${{ inputs.action == 'create' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate repository variables
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          for variable_name in AWS_REGION EKS_CLUSTER_NAME ECR_REPOSITORY_NAME; do
+            if [[ -z "${!variable_name:-}" ]]; then
+              echo "::error title=Missing repository variable::$variable_name must be configured in Settings > Secrets and variables > Actions > Variables."
+              exit 1
+            fi
+          done
+
+          echo "AWS region: $AWS_REGION"
+          echo "EKS cluster: $EKS_CLUSTER_NAME"
+          echo "ECR repository: $ECR_REPOSITORY_NAME"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+
+      - name: Create AWS infrastructure
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          PROJECT_NAME="chat-bot-lallastra"
+          NODE_GROUP_NAME="${EKS_NODE_GROUP_NAME:-${EKS_CLUSTER_NAME}-nodes}"
+          NODE_INSTANCE_TYPE="${EKS_NODE_INSTANCE_TYPE:-t3.small}"
+          NODE_MIN_SIZE="${EKS_NODE_MIN_SIZE:-1}"
+          NODE_DESIRED_SIZE="${EKS_NODE_DESIRED_SIZE:-1}"
+          NODE_MAX_SIZE="${EKS_NODE_MAX_SIZE:-2}"
+          VPC_CIDR="${EKS_VPC_CIDR:-10.0.0.0/16}"
+          SUBNET_1_CIDR="${EKS_PUBLIC_SUBNET_1_CIDR:-10.0.1.0/24}"
+          SUBNET_2_CIDR="${EKS_PUBLIC_SUBNET_2_CIDR:-10.0.2.0/24}"
+          PUBLIC_ACCESS_CIDRS="${EKS_PUBLIC_ACCESS_CIDRS:-0.0.0.0/0}"
+          CLUSTER_ROLE_NAME="${EKS_CLUSTER_ROLE_NAME:-${EKS_CLUSTER_NAME}-cluster-role}"
+          NODE_ROLE_NAME="${EKS_NODE_ROLE_NAME:-${EKS_CLUSTER_NAME}-node-role}"
+          VPC_NAME="${PROJECT_NAME}-${EKS_CLUSTER_NAME}-vpc"
+
+          if [[ -z "${EKS_PUBLIC_ACCESS_CIDRS:-}" ]]; then
+            echo "::warning title=Open EKS API access::EKS_PUBLIC_ACCESS_CIDRS is not configured; the public API endpoint will allow 0.0.0.0/0. Restrict this variable when possible."
+          fi
+
+          echo "=== CREATING AWS INFRASTRUCTURE ==="
+          echo "Project: $PROJECT_NAME"
+          echo "Region: $AWS_REGION"
+          echo "EKS cluster: $EKS_CLUSTER_NAME"
+          echo "EKS node group: $NODE_GROUP_NAME"
+          echo "ECR repository: $ECR_REPOSITORY_NAME"
+
+          echo "Creating or validating ECR repository..."
+          if ! aws ecr describe-repositories \
+            --repository-names "$ECR_REPOSITORY_NAME" \
+            --region "$AWS_REGION" >/dev/null 2>&1; then
+            aws ecr create-repository \
+              --repository-name "$ECR_REPOSITORY_NAME" \
+              --image-scanning-configuration scanOnPush=true \
+              --region "$AWS_REGION" \
+              --tags Key=Project,Value="$PROJECT_NAME" Key=ManagedBy,Value=github-actions
+          else
+            aws ecr put-image-scanning-configuration \
+              --repository-name "$ECR_REPOSITORY_NAME" \
+              --image-scanning-configuration scanOnPush=true \
+              --region "$AWS_REGION"
+          fi
+
+          ECR_ARN=$(aws ecr describe-repositories \
+            --repository-names "$ECR_REPOSITORY_NAME" \
+            --region "$AWS_REGION" \
+            --query 'repositories[0].repositoryArn' \
+            --output text)
+          aws ecr tag-resource \
+            --resource-arn "$ECR_ARN" \
+            --tags Key=Project,Value="$PROJECT_NAME" Key=ManagedBy,Value=github-actions
+          echo "ECR repository ready: $ECR_REPOSITORY_NAME"
+
+          echo "Creating or validating VPC..."
+          VPC_ID=$(aws ec2 describe-vpcs \
+            --filters "Name=tag:Name,Values=$VPC_NAME" \
+            --query 'Vpcs[0].VpcId' \
+            --output text)
+
+          if [[ "$VPC_ID" == "None" ]]; then
+            VPC_ID=$(aws ec2 create-vpc \
+              --cidr-block "$VPC_CIDR" \
+              --query 'Vpc.VpcId' \
+              --output text)
+            aws ec2 create-tags \
+              --resources "$VPC_ID" \
+              --tags Key=Name,Value="$VPC_NAME" Key=Project,Value="$PROJECT_NAME" Key=ManagedBy,Value=github-actions
+          fi
+
+          aws ec2 modify-vpc-attribute \
+            --vpc-id "$VPC_ID" \
+            --enable-dns-support '{"Value":true}'
+          aws ec2 modify-vpc-attribute \
+            --vpc-id "$VPC_ID" \
+            --enable-dns-hostnames '{"Value":true}'
+          echo "VPC: $VPC_ID"
+
+          IGW_ID=$(aws ec2 describe-internet-gateways \
+            --filters "Name=attachment.vpc-id,Values=$VPC_ID" \
+            --query 'InternetGateways[0].InternetGatewayId' \
+            --output text)
+          if [[ "$IGW_ID" == "None" ]]; then
+            IGW_ID=$(aws ec2 create-internet-gateway \
+              --query 'InternetGateway.InternetGatewayId' \
+              --output text)
+            aws ec2 create-tags \
+              --resources "$IGW_ID" \
+              --tags Key=Name,Value="${VPC_NAME}-igw" Key=Project,Value="$PROJECT_NAME" Key=ManagedBy,Value=github-actions
+            aws ec2 attach-internet-gateway \
+              --internet-gateway-id "$IGW_ID" \
+              --vpc-id "$VPC_ID"
+          fi
+          echo "Internet gateway: $IGW_ID"
+
+          read -r AZ1 AZ2 <<< "$(aws ec2 describe-availability-zones \
+            --region "$AWS_REGION" \
+            --filters Name=state,Values=available \
+            --query 'AvailabilityZones[0:2].ZoneName' \
+            --output text)"
+          if [[ -z "${AZ2:-}" || "$AZ2" == "None" ]]; then
+            echo "::error title=Insufficient availability zones::At least two available AWS availability zones are required."
+            exit 1
+          fi
+
+          get_or_create_subnet() {
+            local subnet_name="$1"
+            local subnet_cidr="$2"
+            local availability_zone="$3"
+            local subnet_id
+
+            subnet_id=$(aws ec2 describe-subnets \
+              --filters \
+                "Name=vpc-id,Values=$VPC_ID" \
+                "Name=tag:Name,Values=$subnet_name" \
+              --query 'Subnets[0].SubnetId' \
+              --output text)
+
+            if [[ "$subnet_id" == "None" ]]; then
+              subnet_id=$(aws ec2 create-subnet \
+                --vpc-id "$VPC_ID" \
+                --cidr-block "$subnet_cidr" \
+                --availability-zone "$availability_zone" \
+                --query 'Subnet.SubnetId' \
+                --output text)
+              aws ec2 create-tags \
+                --resources "$subnet_id" \
+                --tags \
+                  Key=Name,Value="$subnet_name" \
+                  Key=Project,Value="$PROJECT_NAME" \
+                  Key=ManagedBy,Value=github-actions \
+                  "Key=kubernetes.io/cluster/$EKS_CLUSTER_NAME,Value=shared" \
+                  Key=kubernetes.io/role/elb,Value=1
+            fi
+
+            aws ec2 modify-subnet-attribute \
+              --subnet-id "$subnet_id" \
+              --map-public-ip-on-launch
+            printf '%s\n' "$subnet_id"
+          }
+
+          SUBNET_1=$(get_or_create_subnet \
+            "${VPC_NAME}-public-1" "$SUBNET_1_CIDR" "$AZ1")
+          SUBNET_2=$(get_or_create_subnet \
+            "${VPC_NAME}-public-2" "$SUBNET_2_CIDR" "$AZ2")
+          echo "Public subnets: $SUBNET_1, $SUBNET_2"
+
+          ROUTE_TABLE_ID=$(aws ec2 describe-route-tables \
+            --filters \
+              "Name=vpc-id,Values=$VPC_ID" \
+              "Name=tag:Name,Values=${VPC_NAME}-public-rt" \
+            --query 'RouteTables[0].RouteTableId' \
+            --output text)
+          if [[ "$ROUTE_TABLE_ID" == "None" ]]; then
+            ROUTE_TABLE_ID=$(aws ec2 create-route-table \
+              --vpc-id "$VPC_ID" \
+              --query 'RouteTable.RouteTableId' \
+              --output text)
+            aws ec2 create-tags \
+              --resources "$ROUTE_TABLE_ID" \
+              --tags Key=Name,Value="${VPC_NAME}-public-rt" Key=Project,Value="$PROJECT_NAME" Key=ManagedBy,Value=github-actions
+          fi
+
+          aws ec2 create-route \
+            --route-table-id "$ROUTE_TABLE_ID" \
+            --destination-cidr-block 0.0.0.0/0 \
+            --gateway-id "$IGW_ID" >/dev/null 2>&1 \
+            || aws ec2 replace-route \
+              --route-table-id "$ROUTE_TABLE_ID" \
+              --destination-cidr-block 0.0.0.0/0 \
+              --gateway-id "$IGW_ID"
+
+          for subnet_id in "$SUBNET_1" "$SUBNET_2"; do
+            associated_route_table_id=$(aws ec2 describe-route-tables \
+              --filters "Name=association.subnet-id,Values=$subnet_id" \
+              --query 'RouteTables[0].RouteTableId' \
+              --output text)
+            if [[ "$associated_route_table_id" == "None" ]]; then
+              aws ec2 associate-route-table \
+                --route-table-id "$ROUTE_TABLE_ID" \
+                --subnet-id "$subnet_id" >/dev/null
+            elif [[ "$associated_route_table_id" != "$ROUTE_TABLE_ID" ]]; then
+              association_id=$(aws ec2 describe-route-tables \
+                --filters "Name=association.subnet-id,Values=$subnet_id" \
+                --query 'RouteTables[0].Associations[0].RouteTableAssociationId' \
+                --output text)
+              aws ec2 disassociate-route-table --association-id "$association_id"
+              aws ec2 associate-route-table \
+                --route-table-id "$ROUTE_TABLE_ID" \
+                --subnet-id "$subnet_id" >/dev/null
+            fi
+          done
+          echo "Public route table: $ROUTE_TABLE_ID"
+
+          create_or_validate_role() {
+            local role_name="$1"
+            local trust_policy_file="$2"
+            shift 2
+            local managed_by
+
+            if aws iam get-role --role-name "$role_name" >/dev/null 2>&1; then
+              managed_by=$(aws iam list-role-tags \
+                --role-name "$role_name" \
+                --query "Tags[?Key=='ManagedBy'].Value" \
+                --output text)
+              if [[ "$managed_by" != *github-actions* ]]; then
+                echo "::error title=IAM role ownership conflict::Role $role_name already exists and is not managed by this workflow."
+                exit 1
+              fi
+            else
+              aws iam create-role \
+                --role-name "$role_name" \
+                --assume-role-policy-document "file://$trust_policy_file" \
+                --tags Key=Project,Value="$PROJECT_NAME" Key=ManagedBy,Value=github-actions
+            fi
+
+            while (($#)); do
+              aws iam attach-role-policy \
+                --role-name "$role_name" \
+                --policy-arn "$1"
+              shift
+            done
+          }
+
+          CLUSTER_TRUST_POLICY=$(mktemp)
+          NODE_TRUST_POLICY=$(mktemp)
+          trap 'rm -f "$CLUSTER_TRUST_POLICY" "$NODE_TRUST_POLICY"' EXIT
+
+          cat > "$CLUSTER_TRUST_POLICY" <<'JSON'
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Principal": {
+                  "Service": "eks.amazonaws.com"
+                },
+                "Action": "sts:AssumeRole"
+              }
+            ]
+          }
+          JSON
+
+          cat > "$NODE_TRUST_POLICY" <<'JSON'
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Principal": {
+                  "Service": "ec2.amazonaws.com"
+                },
+                "Action": "sts:AssumeRole"
+              }
+            ]
+          }
+          JSON
+
+          create_or_validate_role \
+            "$CLUSTER_ROLE_NAME" \
+            "$CLUSTER_TRUST_POLICY" \
+            arn:aws:iam::aws:policy/AmazonEKSClusterPolicy
+          create_or_validate_role \
+            "$NODE_ROLE_NAME" \
+            "$NODE_TRUST_POLICY" \
+            arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy \
+            arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy \
+            arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly
+          sleep 10
+
+          AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          CLUSTER_ROLE_ARN="arn:aws:iam::${AWS_ACCOUNT_ID}:role/${CLUSTER_ROLE_NAME}"
+          NODE_ROLE_ARN="arn:aws:iam::${AWS_ACCOUNT_ID}:role/${NODE_ROLE_NAME}"
+
+          CLUSTER_STATUS=$(aws eks describe-cluster \
+            --name "$EKS_CLUSTER_NAME" \
+            --region "$AWS_REGION" \
+            --query 'cluster.status' \
+            --output text 2>/dev/null || echo "NOT_FOUND")
+
+          if [[ "$CLUSTER_STATUS" == "NOT_FOUND" ]]; then
+            CLUSTER_CREATE_ARGS=(
+              --name "$EKS_CLUSTER_NAME"
+              --region "$AWS_REGION"
+              --role-arn "$CLUSTER_ROLE_ARN"
+              --resources-vpc-config "subnetIds=$SUBNET_1,$SUBNET_2,endpointPublicAccess=true,endpointPrivateAccess=false,publicAccessCidrs=$PUBLIC_ACCESS_CIDRS"
+            )
+            if [[ -n "${EKS_KUBERNETES_VERSION:-}" ]]; then
+              CLUSTER_CREATE_ARGS+=(--kubernetes-version "$EKS_KUBERNETES_VERSION")
+            fi
+
+            aws eks create-cluster "${CLUSTER_CREATE_ARGS[@]}"
+            echo "Waiting for EKS cluster to become ACTIVE..."
+            aws eks wait cluster-active \
+              --name "$EKS_CLUSTER_NAME" \
+              --region "$AWS_REGION"
+          elif [[ "$CLUSTER_STATUS" == "CREATING" || "$CLUSTER_STATUS" == "UPDATING" ]]; then
+            echo "EKS cluster is $CLUSTER_STATUS; waiting for ACTIVE..."
+            aws eks wait cluster-active \
+              --name "$EKS_CLUSTER_NAME" \
+              --region "$AWS_REGION"
+          elif [[ "$CLUSTER_STATUS" != "ACTIVE" ]]; then
+            echo "::error title=EKS cluster is not usable::Current EKS status: $CLUSTER_STATUS"
+            exit 1
+          else
+            echo "EKS cluster already exists and is ACTIVE."
+          fi
+
+          NODEGROUP_STATUS=$(aws eks describe-nodegroup \
+            --cluster-name "$EKS_CLUSTER_NAME" \
+            --nodegroup-name "$NODE_GROUP_NAME" \
+            --region "$AWS_REGION" \
+            --query 'nodegroup.status' \
+            --output text 2>/dev/null || echo "NOT_FOUND")
+
+          if [[ "$NODEGROUP_STATUS" == "NOT_FOUND" ]]; then
+            aws eks create-nodegroup \
+              --cluster-name "$EKS_CLUSTER_NAME" \
+              --nodegroup-name "$NODE_GROUP_NAME" \
+              --node-role "$NODE_ROLE_ARN" \
+              --subnets "$SUBNET_1" "$SUBNET_2" \
+              --scaling-config "minSize=$NODE_MIN_SIZE,maxSize=$NODE_MAX_SIZE,desiredSize=$NODE_DESIRED_SIZE" \
+              --instance-types "$NODE_INSTANCE_TYPE" \
+              --ami-type AL2023_x86_64_STANDARD \
+              --capacity-type ON_DEMAND \
+              --disk-size 20 \
+              --tags Project="$PROJECT_NAME",ManagedBy=github-actions
+            echo "Waiting for managed node group to become ACTIVE..."
+            aws eks wait nodegroup-active \
+              --cluster-name "$EKS_CLUSTER_NAME" \
+              --nodegroup-name "$NODE_GROUP_NAME" \
+              --region "$AWS_REGION"
+          elif [[ "$NODEGROUP_STATUS" == "CREATING" || "$NODEGROUP_STATUS" == "UPDATING" ]]; then
+            echo "EKS node group is $NODEGROUP_STATUS; waiting for ACTIVE..."
+            aws eks wait nodegroup-active \
+              --cluster-name "$EKS_CLUSTER_NAME" \
+              --nodegroup-name "$NODE_GROUP_NAME" \
+              --region "$AWS_REGION"
+          elif [[ "$NODEGROUP_STATUS" != "ACTIVE" ]]; then
+            echo "::error title=EKS node group is not usable::Current node group status: $NODEGROUP_STATUS"
+            exit 1
+          else
+            echo "EKS node group already exists and is ACTIVE."
+          fi
+
+          aws eks update-kubeconfig \
+            --name "$EKS_CLUSTER_NAME" \
+            --region "$AWS_REGION" \
+            --alias "$EKS_CLUSTER_NAME"
+
+          helm repo add traefik https://traefik.github.io/charts --force-update
+          helm repo update
+          helm upgrade --install traefik traefik/traefik \
+            --namespace traefik \
+            --create-namespace \
+            --set service.type=LoadBalancer \
+            --set-string 'service.annotations.service\.beta\.kubernetes\.io/aws-load-balancer-scheme=internet-facing' \
+            --set-string 'service.annotations.service\.beta\.kubernetes\.io/aws-load-balancer-type=nlb'
+
+          kubectl rollout status \
+            --namespace traefik \
+            deployment/traefik \
+            --timeout=300s
+          kubectl get nodes
+
+          ECR_URI="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY_NAME}"
+          {
+            echo "ECR_URI=$ECR_URI"
+            echo "NODE_GROUP_NAME=$NODE_GROUP_NAME"
+            echo "VPC_ID=$VPC_ID"
+          } >> "$GITHUB_ENV"
+          echo "=== AWS INFRASTRUCTURE CREATED SUCCESSFULLY ==="
+
+      - name: Verify AWS infrastructure
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          aws ecr describe-repositories \
+            --repository-names "$ECR_REPOSITORY_NAME" \
+            --region "$AWS_REGION" \
+            --query 'repositories[0].{Name:repositoryName,ScanOnPush:imageScanningConfiguration.scanOnPush}' \
+            --output table
+          aws eks describe-cluster \
+            --name "$EKS_CLUSTER_NAME" \
+            --region "$AWS_REGION" \
+            --query 'cluster.{Name:name,Status:status,Version:version}' \
+            --output table
+          aws eks describe-nodegroup \
+            --cluster-name "$EKS_CLUSTER_NAME" \
+            --nodegroup-name "${NODE_GROUP_NAME:-${EKS_CLUSTER_NAME}-nodes}" \
+            --region "$AWS_REGION" \
+            --query 'nodegroup.{Name:nodegroupName,Status:status,InstanceTypes:instanceTypes}' \
+            --output table
+          kubectl get nodes
+          kubectl get pods --namespace traefik
+          kubectl get service --namespace traefik traefik
+
+      - name: Generate AWS summary
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          ECR_URI="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY_NAME}"
+          NODE_GROUP_NAME="${NODE_GROUP_NAME:-${EKS_NODE_GROUP_NAME:-${EKS_CLUSTER_NAME}-nodes}}"
+          TRAEFIK_ADDRESS=""
+
+          for attempt in $(seq 1 30); do
+            TRAEFIK_ADDRESS=$(kubectl get service traefik \
+              --namespace traefik \
+              --output jsonpath='{.status.loadBalancer.ingress[0].hostname}' \
+              2>/dev/null || true)
+            if [[ -z "$TRAEFIK_ADDRESS" ]]; then
+              TRAEFIK_ADDRESS=$(kubectl get service traefik \
+                --namespace traefik \
+                --output jsonpath='{.status.loadBalancer.ingress[0].ip}' \
+                2>/dev/null || true)
+            fi
+            if [[ -n "$TRAEFIK_ADDRESS" ]]; then
+              break
+            fi
+            echo "Waiting for the Traefik LoadBalancer address... ($attempt/30)"
+            sleep 10
+          done
+
+          if [[ -z "$TRAEFIK_ADDRESS" ]]; then
+            TRAEFIK_ADDRESS="pending"
+          fi
+
+          {
+            echo "## AWS infrastructure created"
+            echo
+            echo "| Resource | Value |"
+            echo "|---|---|"
+            echo "| Project | \`chat-bot-lallastra\` |"
+            echo "| Region | \`$AWS_REGION\` |"
+            echo "| EKS cluster | \`$EKS_CLUSTER_NAME\` |"
+            echo "| EKS node group | \`$NODE_GROUP_NAME\` |"
+            echo "| ECR repository | \`$ECR_URI\` |"
+            echo "| Traefik LoadBalancer | \`$TRAEFIK_ADDRESS\` |"
+            echo
+            echo "The infrastructure is ready. Application image publishing and Kubernetes deployment are intentionally handled separately."
+            echo
+            echo "Next deployment inputs:"
+            echo
+            echo '```bash'
+            echo "aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+            echo "docker tag chat-bot-lallastra:ci $ECR_URI:<tag>"
+            echo "docker push $ECR_URI:<tag>"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  destroy:
+    name: AWS - Destroy infrastructure
+    if: ${{ inputs.action == 'destroy' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Validate repository variables
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          for variable_name in AWS_REGION EKS_CLUSTER_NAME ECR_REPOSITORY_NAME; do
+            if [[ -z "${!variable_name:-}" ]]; then
+              echo "::error title=Missing repository variable::$variable_name must be configured in Settings > Secrets and variables > Actions > Variables."
+              exit 1
+            fi
+          done
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Destroy AWS infrastructure
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          PROJECT_NAME="chat-bot-lallastra"
+          NODE_GROUP_NAME="${EKS_NODE_GROUP_NAME:-${EKS_CLUSTER_NAME}-nodes}"
+          CLUSTER_ROLE_NAME="${EKS_CLUSTER_ROLE_NAME:-${EKS_CLUSTER_NAME}-cluster-role}"
+          NODE_ROLE_NAME="${EKS_NODE_ROLE_NAME:-${EKS_CLUSTER_NAME}-node-role}"
+          VPC_NAME="${PROJECT_NAME}-${EKS_CLUSTER_NAME}-vpc"
+
+          echo "=== DESTROYING AWS INFRASTRUCTURE ==="
+          echo "EKS cluster: $EKS_CLUSTER_NAME"
+          echo "ECR repository: $ECR_REPOSITORY_NAME"
+          echo "VPC: $VPC_NAME"
+          echo "This action is destructive and removes the ECR repository contents."
+
+          CLUSTER_STATUS=$(aws eks describe-cluster \
+            --name "$EKS_CLUSTER_NAME" \
+            --region "$AWS_REGION" \
+            --query 'cluster.status' \
+            --output text 2>/dev/null || echo "NOT_FOUND")
+
+          if [[ "$CLUSTER_STATUS" != "NOT_FOUND" ]]; then
+            NODEGROUP_STATUS=$(aws eks describe-nodegroup \
+              --cluster-name "$EKS_CLUSTER_NAME" \
+              --nodegroup-name "$NODE_GROUP_NAME" \
+              --region "$AWS_REGION" \
+              --query 'nodegroup.status' \
+              --output text 2>/dev/null || echo "NOT_FOUND")
+
+            if [[ "$NODEGROUP_STATUS" != "NOT_FOUND" && "$NODEGROUP_STATUS" != "DELETING" ]]; then
+              aws eks delete-nodegroup \
+                --cluster-name "$EKS_CLUSTER_NAME" \
+                --nodegroup-name "$NODE_GROUP_NAME" \
+                --region "$AWS_REGION"
+              aws eks wait nodegroup-deleted \
+                --cluster-name "$EKS_CLUSTER_NAME" \
+                --nodegroup-name "$NODE_GROUP_NAME" \
+                --region "$AWS_REGION"
+            elif [[ "$NODEGROUP_STATUS" == "DELETING" ]]; then
+              aws eks wait nodegroup-deleted \
+                --cluster-name "$EKS_CLUSTER_NAME" \
+                --nodegroup-name "$NODE_GROUP_NAME" \
+                --region "$AWS_REGION"
+            fi
+
+            if [[ "$CLUSTER_STATUS" != "DELETING" ]]; then
+              aws eks delete-cluster \
+                --name "$EKS_CLUSTER_NAME" \
+                --region "$AWS_REGION"
+            fi
+            aws eks wait cluster-deleted \
+              --name "$EKS_CLUSTER_NAME" \
+              --region "$AWS_REGION"
+            echo "EKS cluster deleted."
+          else
+            echo "EKS cluster not found."
+          fi
+
+          if aws ecr describe-repositories \
+            --repository-names "$ECR_REPOSITORY_NAME" \
+            --region "$AWS_REGION" >/dev/null 2>&1; then
+            aws ecr delete-repository \
+              --repository-name "$ECR_REPOSITORY_NAME" \
+              --region "$AWS_REGION" \
+              --force
+            echo "ECR repository deleted."
+          else
+            echo "ECR repository not found."
+          fi
+
+          delete_managed_role() {
+            local role_name="$1"
+            local managed_by
+
+            if ! aws iam get-role --role-name "$role_name" >/dev/null 2>&1; then
+              echo "IAM role not found: $role_name"
+              return
+            fi
+
+            managed_by=$(aws iam list-role-tags \
+              --role-name "$role_name" \
+              --query "Tags[?Key=='ManagedBy'].Value" \
+              --output text)
+            if [[ "$managed_by" != *github-actions* ]]; then
+              echo "Skipping unmanaged IAM role: $role_name"
+              return
+            fi
+
+            policy_arns=$(aws iam list-attached-role-policies \
+              --role-name "$role_name" \
+              --query 'AttachedPolicies[].PolicyArn' \
+              --output text)
+            for policy_arn in $policy_arns; do
+              aws iam detach-role-policy \
+                --role-name "$role_name" \
+                --policy-arn "$policy_arn"
+            done
+            aws iam delete-role --role-name "$role_name"
+            echo "IAM role deleted: $role_name"
+          }
+
+          delete_managed_role "$NODE_ROLE_NAME"
+          delete_managed_role "$CLUSTER_ROLE_NAME"
+
+          VPC_ID=$(aws ec2 describe-vpcs \
+            --filters "Name=tag:Name,Values=$VPC_NAME" \
+            --query 'Vpcs[0].VpcId' \
+            --output text)
+
+          if [[ "$VPC_ID" == "None" ]]; then
+            echo "Managed VPC not found."
+          else
+            ROUTE_TABLE_IDS=$(aws ec2 describe-route-tables \
+              --filters "Name=vpc-id,Values=$VPC_ID" \
+              --query 'RouteTables[].RouteTableId' \
+              --output text)
+            for route_table_id in $ROUTE_TABLE_IDS; do
+              is_main=$(aws ec2 describe-route-tables \
+                --route-table-ids "$route_table_id" \
+                --query "RouteTables[0].Associations[?Main==\`true\`] | length(@)" \
+                --output text)
+              if [[ "$is_main" == "1" ]]; then
+                continue
+              fi
+
+              association_ids=$(aws ec2 describe-route-tables \
+                --route-table-ids "$route_table_id" \
+                --query "RouteTables[0].Associations[?Main==\`false\`].RouteTableAssociationId" \
+                --output text)
+              for association_id in $association_ids; do
+                aws ec2 disassociate-route-table --association-id "$association_id"
+              done
+              aws ec2 delete-route-table --route-table-id "$route_table_id"
+            done
+
+            SUBNET_IDS=$(aws ec2 describe-subnets \
+              --filters "Name=vpc-id,Values=$VPC_ID" \
+              --query 'Subnets[].SubnetId' \
+              --output text)
+            for subnet_id in $SUBNET_IDS; do
+              aws ec2 delete-subnet --subnet-id "$subnet_id"
+            done
+
+            IGW_IDS=$(aws ec2 describe-internet-gateways \
+              --filters "Name=attachment.vpc-id,Values=$VPC_ID" \
+              --query 'InternetGateways[].InternetGatewayId' \
+              --output text)
+            for igw_id in $IGW_IDS; do
+              aws ec2 detach-internet-gateway \
+                --internet-gateway-id "$igw_id" \
+                --vpc-id "$VPC_ID"
+              aws ec2 delete-internet-gateway --internet-gateway-id "$igw_id"
+            done
+
+            SECURITY_GROUP_IDS=$(aws ec2 describe-security-groups \
+              --filters "Name=vpc-id,Values=$VPC_ID" \
+              --query "SecurityGroups[?GroupName!='default'].GroupId" \
+              --output text)
+            for security_group_id in $SECURITY_GROUP_IDS; do
+              aws ec2 delete-security-group --group-id "$security_group_id"
+            done
+
+            aws ec2 delete-vpc --vpc-id "$VPC_ID"
+            echo "Managed VPC and networking deleted."
+          fi
+
+          echo "=== AWS INFRASTRUCTURE DESTROYED ==="
+
+      - name: Generate AWS cleanup summary
+        shell: bash
+        run: |
+          {
+            echo "## AWS infrastructure cleanup"
+            echo
+            echo "- **Project**: \`chat-bot-lallastra\`"
+            echo "- **Region**: \`$AWS_REGION\`"
+            echo "- **EKS cluster**: \`$EKS_CLUSTER_NAME\`"
+            echo "- **ECR repository**: \`$ECR_REPOSITORY_NAME\`"
+            echo "- **Managed VPC and networking**: deleted when present"
+          } >> "$GITHUB_STEP_SUMMARY"
