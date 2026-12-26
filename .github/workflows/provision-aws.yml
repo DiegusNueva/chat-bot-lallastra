@@ -12,14 +12,16 @@ on:
           - create
           - destroy
 
-# Repository variables used by this workflow:
+# GitHub Actions variables used by this workflow
+# (configured in the Development environment or at repository scope):
 # Required: AWS_REGION, EKS_CLUSTER_NAME, ECR_REPOSITORY_NAME
 # Optional: EKS_NODE_GROUP_NAME, EKS_NODE_INSTANCE_TYPE, EKS_NODE_MIN_SIZE,
 # EKS_NODE_DESIRED_SIZE, EKS_NODE_MAX_SIZE, EKS_KUBERNETES_VERSION,
 # EKS_PUBLIC_ACCESS_CIDRS, EKS_VPC_CIDR, EKS_PUBLIC_SUBNET_1_CIDR,
 # EKS_PUBLIC_SUBNET_2_CIDR, EKS_CLUSTER_ROLE_NAME, EKS_NODE_ROLE_NAME
 #
-# Repository secrets used by this workflow:
+# GitHub Actions secrets used by this workflow
+# (configured in the Development environment or at repository scope):
 # AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
 
 permissions:
@@ -45,6 +47,7 @@ env:
 jobs:
   create:
     name: AWS - Create infrastructure
+    environment: Development
     if: ${{ inputs.action == 'create' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -539,6 +542,7 @@ jobs:
 
   destroy:
     name: AWS - Destroy infrastructure
+    environment: Development
     if: ${{ inputs.action == 'destroy' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
