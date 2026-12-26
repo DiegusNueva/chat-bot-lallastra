@@ -225,6 +225,42 @@ jobs:
             --namespace "$KUBE_NAMESPACE" \
             lallastra-guest-assistant
 
+      - name: Diagnose Kubernetes deployment
+        if: failure()
+        shell: bash
+        run: |
+          set +e
+
+          echo "=== Pods ==="
+          kubectl get pods \
+            --namespace "$KUBE_NAMESPACE" \
+            --selector app.kubernetes.io/name=lallastra-guest-assistant \
+            --output wide
+
+          echo "=== Deployment ==="
+          kubectl describe deployment \
+            --namespace "$KUBE_NAMESPACE" \
+            lallastra-guest-assistant
+
+          echo "=== Pod details ==="
+          kubectl describe pods \
+            --namespace "$KUBE_NAMESPACE" \
+            --selector app.kubernetes.io/name=lallastra-guest-assistant
+
+          echo "=== Application logs ==="
+          kubectl logs \
+            --namespace "$KUBE_NAMESPACE" \
+            --selector app.kubernetes.io/name=lallastra-guest-assistant \
+            --all-containers=true \
+            --ignore-errors \
+            --prefix \
+            --tail=200
+
+          echo "=== Recent events ==="
+          kubectl get events \
+            --namespace "$KUBE_NAMESPACE" \
+            --sort-by=.lastTimestamp
+
       - name: Generate deployment summary
         shell: bash
         run: |
