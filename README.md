@@ -70,8 +70,25 @@ Use `./mvnw test` on macOS or Linux.
 
 The `CI - Java` workflow runs on pushes to `main` and `develop`, pull requests
 targeting either branch, and manual dispatches. It validates Maven tests, CodeQL
-SAST, Java dependency vulnerabilities, and the Docker image. It does not publish
-to ECR or deploy; those steps will be added separately.
+SAST, Java dependency vulnerabilities, and the Docker image.
+
+### AWS application deployment
+
+The manual `Deploy - Development` workflow builds the Docker image, publishes
+an immutable commit-tagged image to ECR, creates the Kubernetes Secret and
+ConfigMap, applies the application manifests, and waits for the deployment
+rollout. It is intentionally manual until the production database settings
+are configured.
+
+Before running it, configure these additional secrets in the `Development`
+environment:
+
+- `DATABASE_URL`: JDBC URL such as `jdbc:postgresql://<host>:5432/lallastra`
+- `DATABASE_USERNAME`
+
+`DATABASE_PASSWORD` and `OPENAI_API_KEY` are also required. The application
+requires PostgreSQL with the `pgvector` extension; do not use `localhost` for
+`DATABASE_URL` from Kubernetes.
 
 ### AWS infrastructure provisioning
 

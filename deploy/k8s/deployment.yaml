@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: lallastra-guest-assistant
+  namespace: lallastra
   labels:
     app.kubernetes.io/name: lallastra-guest-assistant
 spec:
@@ -32,6 +33,16 @@ spec:
             - configMapRef:
                 name: lallastra-guest-assistant
           env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: lallastra-guest-assistant-secrets
+                  key: DATABASE_URL
+            - name: DATABASE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: lallastra-guest-assistant-secrets
+                  key: DATABASE_USERNAME
             - name: DATABASE_PASSWORD
               valueFrom:
                 secretKeyRef:
