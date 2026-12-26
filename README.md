@@ -73,6 +73,37 @@ targeting either branch, and manual dispatches. It validates Maven tests, CodeQL
 SAST, Java dependency vulnerabilities, and the Docker image. It does not publish
 to ECR or deploy; those steps will be added separately.
 
+### AWS infrastructure provisioning
+
+The manual `Provision AWS Infrastructure` workflow targets the `Development`
+environment and can create or destroy the ECR/EKS resources. The IAM identity
+used by `AWS_ACCESS_KEY_ID` must allow the EKS managed node group service-linked
+role to be inspected or created:
+
+```json
+{
+  "Effect": "Allow",
+  "Action": "iam:GetRole",
+  "Resource": "arn:aws:iam::<ACCOUNT_ID>:role/aws-service-role/eks-nodegroup.amazonaws.com/AWSServiceRoleForAmazonEKSNodegroup"
+},
+{
+  "Effect": "Allow",
+  "Action": "iam:CreateServiceLinkedRole",
+  "Resource": "*",
+  "Condition": {
+    "StringLike": {
+      "iam:AWSServiceName": "eks-nodegroup.amazonaws.com"
+    }
+  }
+}
+```
+
+The identity also needs `iam:PassRole` for the `lallastra-dev-cluster-role`
+and `lallastra-dev-node-role` roles. If provisioning fails during
+`CreateNodegroup` with a missing `iam:GetRole` permission, update the IAM
+policy and rerun the workflow with `action: create`; existing resources are
+validated and reused.
+
 ## Spec-Driven Development
 
 Feature work follows a specification-first workflow: define the user need, clarify requirements, create a technical plan and task list, then implement and validate the work. Spec-Kit configuration and templates are in `.specify/`, with project skills in `.github/skills/`.

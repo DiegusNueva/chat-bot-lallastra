@@ -23,6 +23,11 @@ on:
 # GitHub Actions secrets used by this workflow
 # (configured in the Development environment or at repository scope):
 # AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+#
+# The AWS identity must also be allowed to inspect or create the EKS managed
+# node group service-linked role:
+# iam:GetRole for AWSServiceRoleForAmazonEKSNodegroup and
+# iam:CreateServiceLinkedRole for eks-nodegroup.amazonaws.com.
 
 permissions:
   contents: read
@@ -54,7 +59,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Validate repository variables
         shell: bash
@@ -73,7 +78,7 @@ jobs:
           echo "ECR repository: $ECR_REPOSITORY_NAME"
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v5
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -81,7 +86,7 @@ jobs:
           mask-aws-account-id: true
 
       - name: Setup Helm
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@v5
         with:
           version: v3.17.3
 
@@ -561,7 +566,7 @@ jobs:
           done
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v5
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
