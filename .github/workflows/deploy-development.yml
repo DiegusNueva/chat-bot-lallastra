@@ -210,6 +210,10 @@ jobs:
             deploy/k8s/deployment.yaml |
             kubectl apply --filename -
 
+          kubectl rollout restart \
+            --namespace "$KUBE_NAMESPACE" \
+            deployment/lallastra-guest-assistant
+
           kubectl rollout status \
             --namespace "$KUBE_NAMESPACE" \
             deployment/lallastra-guest-assistant \
