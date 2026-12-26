@@ -445,9 +445,10 @@ jobs:
           helm repo add traefik https://traefik.github.io/charts --force-update
           helm repo update
           helm upgrade --install traefik traefik/traefik \
+            --version 43.4.0 \
             --namespace traefik \
             --create-namespace \
-            --set service.type=LoadBalancer \
+            --set service.spec.type=LoadBalancer \
             --set-string 'service.annotations.service\.beta\.kubernetes\.io/aws-load-balancer-scheme=internet-facing' \
             --set-string 'service.annotations.service\.beta\.kubernetes\.io/aws-load-balancer-type=nlb'
 
