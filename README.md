@@ -2,7 +2,7 @@
 
 An AI-powered customer service agent and API for **Hotel Rural La Llastra** and **Apartamentos La Llastra de Garaña**. The project aims to help guests get reliable answers, find relevant accommodation information, and interact with booking services through a conversational interface.
 
-> **Project status:** Early development. The repository currently contains a minimal Spring Boot application. The Angular client, AI features, integrations, and Kubernetes deployment are planned and are not yet implemented.
+> **Project status:** Development environment deployed on AWS EKS. The Spring Boot API and Angular chat client are built and deployed together behind Traefik.
 
 ## What it will do
 
@@ -14,11 +14,11 @@ An AI-powered customer service agent and API for **Hotel Rural La Llastra** and 
 ## Architecture and technology
 
 - **Backend:** Java 25 and Spring Boot, with Spring AI for AI capabilities.
-- **Frontend:** Angular (planned).
+- **Frontend:** Angular 22 standalone application with signals.
 - **Architecture:** Hexagonal Architecture to keep domain logic independent of frameworks and external systems, applying SOLID principles.
 - **AI and knowledge:** RAG over accommodation information, with model and retrieval integrations managed by the backend.
 - **External services:** MCP-based integrations for Mister Plan and Booking (planned).
-- **Deployment:** Kubernetes (planned).
+- **Deployment:** Kubernetes on AWS EKS with Traefik and Amazon RDS PostgreSQL.
 - **Development process:** Spec-Driven Development using Spec-Kit.
 
 The backend is being structured so that web/API, AI, persistence, and external-service adapters can evolve without coupling the core domain to any one provider.
@@ -31,6 +31,8 @@ The backend is being structured so that web/API, AI, persistence, and external-s
 ├── src/
 │   ├── main/       # Spring Boot application and configuration
 │   └── test/       # Backend tests
+├── frontend/       # Angular chat client
+├── deploy/k8s/     # Kubernetes manifests
 ├── pom.xml         # Maven project configuration
 └── README.md
 ```
@@ -40,6 +42,7 @@ The backend is being structured so that web/API, AI, persistence, and external-s
 ### Prerequisites
 
 - Java 25
+- Node.js 24.15 or newer
 - No separate Maven installation is needed; the project includes the Maven Wrapper.
 
 ### Run the backend
@@ -56,7 +59,19 @@ On macOS or Linux:
 ./mvnw spring-boot:run
 ```
 
-The application currently starts as a minimal Spring Boot service; guest-facing endpoints and chat functionality are not yet available.
+The backend exposes the guest chat API on `/api/v1/chat`.
+
+### Run the frontend
+
+From `frontend/`:
+
+```powershell
+npm install
+npm start
+```
+
+The Angular development server runs on `http://localhost:4200` and proxies
+`/api` requests to the backend on `http://localhost:8080`.
 
 ### Run tests
 
@@ -69,16 +84,17 @@ Use `./mvnw test` on macOS or Linux.
 ### GitHub Actions CI
 
 The `CI - Java` workflow runs on pushes to `main` and `develop`, pull requests
-targeting either branch, and manual dispatches. It validates Maven tests, CodeQL
-SAST, Java dependency vulnerabilities, and the Docker image.
+targeting either branch, and manual dispatches. It validates Maven tests,
+Angular tests/builds, CodeQL SAST, dependency vulnerabilities, and both Docker
+images.
 
 ### AWS application deployment
 
-The manual `Deploy - Development` workflow builds the Docker image, publishes
-an immutable commit-tagged image to ECR, creates the Kubernetes Secret and
-ConfigMap, applies the application manifests, and waits for the deployment
-rollout. It is intentionally manual until the production database settings
-are configured.
+The manual `Deploy - Development` workflow builds and publishes immutable
+commit-tagged images for the Spring Boot API and Angular frontend to ECR,
+creates the Kubernetes Secret and ConfigMap, applies the manifests, and waits
+for both rollouts. The same Traefik endpoint serves Angular at `/` and routes
+`/api` and `/actuator` to Spring Boot.
 
 Before running it, configure these additional secrets in the `Development`
 environment:

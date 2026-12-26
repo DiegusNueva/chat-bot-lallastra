@@ -16,6 +16,20 @@ spec:
             pathType: Prefix
             backend:
               service:
+                name: lallastra-guest-assistant-frontend
+                port:
+                  name: http
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: lallastra-guest-assistant
+                port:
+                  name: http
+          - path: /actuator
+            pathType: Prefix
+            backend:
+              service:
                 name: lallastra-guest-assistant
                 port:
                   name: http

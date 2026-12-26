@@ -84,6 +84,12 @@ jobs:
             .
           docker push "${ECR_URI}:${IMAGE_TAG}"
 
+          docker build \
+            --file frontend/Dockerfile \
+            --tag "${ECR_URI}:${IMAGE_TAG}-frontend" \
+            frontend
+          docker push "${ECR_URI}:${IMAGE_TAG}-frontend"
+
           {
             echo "ECR_URI=$ECR_URI"
             echo "IMAGE_TAG=$IMAGE_TAG"
@@ -204,27 +210,44 @@ jobs:
 
           kubectl apply \
             --filename deploy/k8s/service.yaml \
+            --filename deploy/k8s/frontend-service.yaml \
             --filename deploy/k8s/ingress.yaml
 
           sed "s|image: lallastra-guest-assistant:latest|image: ${ECR_URI}:${IMAGE_TAG}|" \
             deploy/k8s/deployment.yaml |
             kubectl apply --filename -
 
+          sed "s|image: lallastra-guest-assistant-frontend:latest|image: ${ECR_URI}:${IMAGE_TAG}-frontend|" \
+            deploy/k8s/frontend-deployment.yaml |
+            kubectl apply --filename -
+
           kubectl rollout restart \
             --namespace "$KUBE_NAMESPACE" \
             deployment/lallastra-guest-assistant
+
+          kubectl rollout restart \
+            --namespace "$KUBE_NAMESPACE" \
+            deployment/lallastra-guest-assistant-frontend
 
           kubectl rollout status \
             --namespace "$KUBE_NAMESPACE" \
             deployment/lallastra-guest-assistant \
             --timeout=600s
 
-          kubectl get pods \
+          kubectl rollout status \
             --namespace "$KUBE_NAMESPACE" \
-            --selector app.kubernetes.io/name=lallastra-guest-assistant
+            deployment/lallastra-guest-assistant-frontend \
+            --timeout=600s
+
+          kubectl get deployments,pods \
+            --namespace "$KUBE_NAMESPACE" \
+            --selector app.kubernetes.io/part-of=lallastra
           kubectl get service \
             --namespace "$KUBE_NAMESPACE" \
             lallastra-guest-assistant
+          kubectl get service \
+            --namespace "$KUBE_NAMESPACE" \
+            lallastra-guest-assistant-frontend
           kubectl get ingress \
             --namespace "$KUBE_NAMESPACE" \
             lallastra-guest-assistant
@@ -260,6 +283,20 @@ jobs:
             --prefix \
             --tail=200
 
+          echo "=== Frontend deployment ==="
+          kubectl describe deployment \
+            --namespace "$KUBE_NAMESPACE" \
+            lallastra-guest-assistant-frontend
+
+          echo "=== Frontend logs ==="
+          kubectl logs \
+            --namespace "$KUBE_NAMESPACE" \
+            --selector app.kubernetes.io/name=lallastra-guest-assistant-frontend \
+            --all-containers=true \
+            --ignore-errors \
+            --prefix \
+            --tail=200
+
           echo "=== Recent events ==="
           kubectl get events \
             --namespace "$KUBE_NAMESPACE" \
@@ -281,7 +318,9 @@ jobs:
             echo "| Resource | Value |"
             echo "|---|---|"
             echo "| Image | \`${ECR_URI}:${IMAGE_TAG}\` |"
+            echo "| Frontend image | \`${ECR_URI}:${IMAGE_TAG}-frontend\` |"
             echo "| Namespace | \`$KUBE_NAMESPACE\` |"
             echo "| Ingress | \`${load_balancer_address:-pending}\` |"
+            echo "| Frontend | \`http://${load_balancer_address:-pending}/\` |"
             echo "| Chat API | \`http://${load_balancer_address:-pending}/api/v1/chat\` |"
           } >> "$GITHUB_STEP_SUMMARY"

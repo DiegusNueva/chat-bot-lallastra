@@ -5,6 +5,7 @@ metadata:
   namespace: lallastra
   labels:
     app.kubernetes.io/name: lallastra-guest-assistant
+    app.kubernetes.io/part-of: lallastra
 spec:
   replicas: 2
   selector:
@@ -19,6 +20,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: lallastra-guest-assistant
+        app.kubernetes.io/part-of: lallastra
     spec:
       securityContext:
         runAsNonRoot: true
