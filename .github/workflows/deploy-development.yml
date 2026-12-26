@@ -1,0 +1,247 @@
+name: Deploy - Development
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-development
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  EKS_CLUSTER_NAME: ${{ vars.EKS_CLUSTER_NAME }}
+  ECR_REPOSITORY_NAME: ${{ vars.ECR_REPOSITORY_NAME }}
+  KUBE_NAMESPACE: lallastra
+
+jobs:
+  deploy:
+    name: Build and deploy application
+    environment: Development
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Validate deployment configuration
+        shell: bash
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_USERNAME: ${{ secrets.DATABASE_USERNAME }}
+          DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          set -Eeuo pipefail
+
+          for variable_name in AWS_REGION EKS_CLUSTER_NAME ECR_REPOSITORY_NAME; do
+            if [[ -z "${!variable_name:-}" ]]; then
+              echo "::error title=Missing deployment variable::$variable_name must be configured in the Development environment."
+              exit 1
+            fi
+          done
+
+          for secret_name in DATABASE_URL DATABASE_USERNAME DATABASE_PASSWORD OPENAI_API_KEY; do
+            if [[ -z "${!secret_name:-}" ]]; then
+              echo "::error title=Missing deployment secret::$secret_name must be configured in the Development environment."
+              exit 1
+            fi
+          done
+
+          if [[ "$DATABASE_URL" != jdbc:postgresql://* ]]; then
+            echo "::error title=Invalid database URL::DATABASE_URL must be a JDBC PostgreSQL URL."
+            exit 1
+          fi
+
+          echo "Deployment configuration is complete."
+
+      - name: Build and push image to ECR
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          ECR_URI="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY_NAME}"
+          IMAGE_TAG="${GITHUB_SHA}"
+
+          aws ecr get-login-password --region "$AWS_REGION" |
+            docker login --username AWS --password-stdin "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+
+          docker build \
+            --file Dockerfile \
+            --tag "${ECR_URI}:${IMAGE_TAG}" \
+            .
+          docker push "${ECR_URI}:${IMAGE_TAG}"
+
+          {
+            echo "ECR_URI=$ECR_URI"
+            echo "IMAGE_TAG=$IMAGE_TAG"
+          } >> "$GITHUB_ENV"
+
+      - name: Configure Kubernetes resources
+        shell: bash
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_USERNAME: ${{ secrets.DATABASE_USERNAME }}
+          DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          MISTERPLAN_MCP_TOKEN: ${{ secrets.MISTERPLAN_MCP_TOKEN }}
+          BOOKING_API_KEY: ${{ secrets.BOOKING_API_KEY }}
+          BOOKING_AFFILIATE_ID: ${{ secrets.BOOKING_AFFILIATE_ID }}
+          APIFY_API_TOKEN: ${{ secrets.APIFY_API_TOKEN }}
+          AI_CHAT_PROVIDER: ${{ vars.AI_CHAT_PROVIDER }}
+          AI_EMBEDDING_PROVIDER: ${{ vars.AI_EMBEDDING_PROVIDER }}
+          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
+          OPENAI_CHAT_MODEL: ${{ vars.OPENAI_CHAT_MODEL }}
+          OPENAI_EMBEDDING_MODEL: ${{ vars.OPENAI_EMBEDDING_MODEL }}
+          MISTERPLAN_MCP_ENABLED: ${{ vars.MISTERPLAN_MCP_ENABLED }}
+          BOOKING_MCP_ENABLED: ${{ vars.BOOKING_MCP_ENABLED }}
+          BOOKING_PROVIDER: ${{ vars.BOOKING_PROVIDER }}
+          BOOKING_MCP_URL: ${{ vars.BOOKING_MCP_URL }}
+          ASSISTANT_INTEGRATIONS_BOOKING_DEEP_LINK: ${{ vars.ASSISTANT_INTEGRATIONS_BOOKING_DEEP_LINK }}
+          ASSISTANT_INTEGRATIONS_BOOKING_SEARCH_WIDGET_URL: ${{ vars.ASSISTANT_INTEGRATIONS_BOOKING_SEARCH_WIDGET_URL }}
+          ASSISTANT_INTEGRATIONS_BOOKING_ALLOWED_HOSTS: ${{ vars.ASSISTANT_INTEGRATIONS_BOOKING_ALLOWED_HOSTS }}
+          APIFY_ENABLED: ${{ vars.APIFY_ENABLED }}
+          APIFY_BOOKING_ACTOR_ID: ${{ vars.APIFY_BOOKING_ACTOR_ID }}
+          APIFY_BOOKING_BASE_URL: ${{ vars.APIFY_BOOKING_BASE_URL }}
+          CONNECT_TIMEOUT_MS: ${{ vars.CONNECT_TIMEOUT_MS }}
+          LLM_TIMEOUT_MS: ${{ vars.LLM_TIMEOUT_MS }}
+          RAG_TIMEOUT_MS: ${{ vars.RAG_TIMEOUT_MS }}
+          MCP_TIMEOUT_MS: ${{ vars.MCP_TIMEOUT_MS }}
+          CHAT_TIMEOUT_MS: ${{ vars.CHAT_TIMEOUT_MS }}
+          CHAT_MAX_MESSAGE_LENGTH: ${{ vars.CHAT_MAX_MESSAGE_LENGTH }}
+          CORS_ALLOWED_ORIGINS: ${{ vars.CORS_ALLOWED_ORIGINS }}
+          HOTEL_WEBSITE_URL: ${{ vars.HOTEL_WEBSITE_URL }}
+          APARTMENTS_WEBSITE_URL: ${{ vars.APARTMENTS_WEBSITE_URL }}
+          HOTEL_SITEMAP_URL: ${{ vars.HOTEL_SITEMAP_URL }}
+          APARTMENTS_SITEMAP_URL: ${{ vars.APARTMENTS_SITEMAP_URL }}
+          MISTERPLAN_MCP_URL: ${{ vars.MISTERPLAN_MCP_URL }}
+          PRIVACY_NOTICE_TEXT: ${{ vars.PRIVACY_NOTICE_TEXT }}
+          PRIVACY_NOTICE_VERSION: ${{ vars.PRIVACY_NOTICE_VERSION }}
+          PRIVACY_NOTICE_URL: ${{ vars.PRIVACY_NOTICE_URL }}
+          CONTACT_PHONE: ${{ vars.CONTACT_PHONE }}
+          WHATSAPP_NUMBER: ${{ vars.WHATSAPP_NUMBER }}
+          CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
+        run: |
+          set -Eeuo pipefail
+
+          aws eks update-kubeconfig \
+            --name "$EKS_CLUSTER_NAME" \
+            --region "$AWS_REGION" \
+            --alias "$EKS_CLUSTER_NAME"
+
+          kubectl apply --filename deploy/k8s/namespace.yaml
+
+          kubectl create secret generic lallastra-guest-assistant-secrets \
+            --namespace "$KUBE_NAMESPACE" \
+            --from-literal=DATABASE_URL="$DATABASE_URL" \
+            --from-literal=DATABASE_USERNAME="$DATABASE_USERNAME" \
+            --from-literal=DATABASE_PASSWORD="$DATABASE_PASSWORD" \
+            --from-literal=OPENAI_API_KEY="$OPENAI_API_KEY" \
+            --from-literal=MISTERPLAN_MCP_TOKEN="${MISTERPLAN_MCP_TOKEN:-}" \
+            --from-literal=BOOKING_API_KEY="${BOOKING_API_KEY:-}" \
+            --from-literal=BOOKING_AFFILIATE_ID="${BOOKING_AFFILIATE_ID:-}" \
+            --from-literal=APIFY_API_TOKEN="${APIFY_API_TOKEN:-}" \
+            --dry-run=client \
+            --output yaml |
+            kubectl apply --filename -
+
+          config_file="$RUNNER_TEMP/lallastra-config.env"
+          {
+            printf 'SPRING_PROFILES_ACTIVE=%s\n' prod
+            printf 'AI_CHAT_PROVIDER=%s\n' "${AI_CHAT_PROVIDER:-openai}"
+            printf 'AI_EMBEDDING_PROVIDER=%s\n' "${AI_EMBEDDING_PROVIDER:-openai}"
+            printf 'OPENAI_BASE_URL=%s\n' "${OPENAI_BASE_URL:-https://api.openai.com}"
+            printf 'OPENAI_CHAT_MODEL=%s\n' "${OPENAI_CHAT_MODEL:-gpt-4o-mini}"
+            printf 'OPENAI_EMBEDDING_MODEL=%s\n' "${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}"
+            printf 'MISTERPLAN_MCP_ENABLED=%s\n' "${MISTERPLAN_MCP_ENABLED:-false}"
+            printf 'BOOKING_MCP_ENABLED=%s\n' "${BOOKING_MCP_ENABLED:-false}"
+            printf 'BOOKING_PROVIDER=%s\n' "${BOOKING_PROVIDER:-OFFICIAL}"
+            printf 'BOOKING_MCP_URL=%s\n' "${BOOKING_MCP_URL:-https://demandapi-mcp.booking.com}"
+            printf 'ASSISTANT_INTEGRATIONS_BOOKING_DEEP_LINK=%s\n' "${ASSISTANT_INTEGRATIONS_BOOKING_DEEP_LINK:-}"
+            printf 'ASSISTANT_INTEGRATIONS_BOOKING_SEARCH_WIDGET_URL=%s\n' "${ASSISTANT_INTEGRATIONS_BOOKING_SEARCH_WIDGET_URL:-}"
+            printf 'ASSISTANT_INTEGRATIONS_BOOKING_ALLOWED_HOSTS=%s\n' "${ASSISTANT_INTEGRATIONS_BOOKING_ALLOWED_HOSTS:-}"
+            printf 'APIFY_ENABLED=%s\n' "${APIFY_ENABLED:-false}"
+            printf 'APIFY_BOOKING_ACTOR_ID=%s\n' "${APIFY_BOOKING_ACTOR_ID:-}"
+            printf 'APIFY_BOOKING_BASE_URL=%s\n' "${APIFY_BOOKING_BASE_URL:-}"
+            printf 'CONNECT_TIMEOUT_MS=%s\n' "${CONNECT_TIMEOUT_MS:-2000}"
+            printf 'LLM_TIMEOUT_MS=%s\n' "${LLM_TIMEOUT_MS:-15000}"
+            printf 'RAG_TIMEOUT_MS=%s\n' "${RAG_TIMEOUT_MS:-3000}"
+            printf 'MCP_TIMEOUT_MS=%s\n' "${MCP_TIMEOUT_MS:-5000}"
+            printf 'CHAT_TIMEOUT_MS=%s\n' "${CHAT_TIMEOUT_MS:-20000}"
+            printf 'CHAT_MAX_MESSAGE_LENGTH=%s\n' "${CHAT_MAX_MESSAGE_LENGTH:-4000}"
+            printf 'CORS_ALLOWED_ORIGINS=%s\n' "${CORS_ALLOWED_ORIGINS:-}"
+            printf 'HOTEL_WEBSITE_URL=%s\n' "${HOTEL_WEBSITE_URL:-}"
+            printf 'APARTMENTS_WEBSITE_URL=%s\n' "${APARTMENTS_WEBSITE_URL:-}"
+            printf 'HOTEL_SITEMAP_URL=%s\n' "${HOTEL_SITEMAP_URL:-}"
+            printf 'APARTMENTS_SITEMAP_URL=%s\n' "${APARTMENTS_SITEMAP_URL:-}"
+            printf 'MISTERPLAN_MCP_URL=%s\n' "${MISTERPLAN_MCP_URL:-}"
+            printf 'PRIVACY_NOTICE_TEXT=%s\n' "${PRIVACY_NOTICE_TEXT:-}"
+            printf 'PRIVACY_NOTICE_VERSION=%s\n' "${PRIVACY_NOTICE_VERSION:-}"
+            printf 'PRIVACY_NOTICE_URL=%s\n' "${PRIVACY_NOTICE_URL:-https://www.hotellallastra.es/politica-de-privacidad/}"
+            printf 'CONTACT_PHONE=%s\n' "${CONTACT_PHONE:-}"
+            printf 'WHATSAPP_NUMBER=%s\n' "${WHATSAPP_NUMBER:-}"
+            printf 'CONTACT_EMAIL=%s\n' "${CONTACT_EMAIL:-}"
+          } > "$config_file"
+
+          kubectl create configmap lallastra-guest-assistant \
+            --namespace "$KUBE_NAMESPACE" \
+            --from-env-file="$config_file" \
+            --dry-run=client \
+            --output yaml |
+            kubectl apply --filename -
+
+          kubectl apply \
+            --filename deploy/k8s/service.yaml \
+            --filename deploy/k8s/ingress.yaml
+
+          sed "s|image: lallastra-guest-assistant:latest|image: ${ECR_URI}:${IMAGE_TAG}|" \
+            deploy/k8s/deployment.yaml |
+            kubectl apply --filename -
+
+          kubectl rollout status \
+            --namespace "$KUBE_NAMESPACE" \
+            deployment/lallastra-guest-assistant \
+            --timeout=600s
+
+          kubectl get pods \
+            --namespace "$KUBE_NAMESPACE" \
+            --selector app.kubernetes.io/name=lallastra-guest-assistant
+          kubectl get service \
+            --namespace "$KUBE_NAMESPACE" \
+            lallastra-guest-assistant
+          kubectl get ingress \
+            --namespace "$KUBE_NAMESPACE" \
+            lallastra-guest-assistant
+
+      - name: Generate deployment summary
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          load_balancer_address=$(kubectl get ingress \
+            --namespace "$KUBE_NAMESPACE" \
+            lallastra-guest-assistant \
+            --output jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+
+          {
+            echo "## Development application deployed"
+            echo
+            echo "| Resource | Value |"
+            echo "|---|---|"
+            echo "| Image | \`${ECR_URI}:${IMAGE_TAG}\` |"
+            echo "| Namespace | \`$KUBE_NAMESPACE\` |"
+            echo "| Ingress | \`${load_balancer_address:-pending}\` |"
+            echo "| Chat API | \`http://${load_balancer_address:-pending}/api/v1/chat\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
