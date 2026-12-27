@@ -1,0 +1,92 @@
+# HTTPS and environment domains
+
+La aplicación separa los entornos mediante dominios controlados por el proyecto:
+
+| Entorno | URL | Estado |
+|---|---|---|
+| DEV | `https://dev.chatbotlallastra.es` | EKS `lallastra-dev` |
+| PROD | `https://chatbotlallastra.es` | Se configurará posteriormente |
+
+El subdominio DEV usa un registro DNS `CNAME` hacia el hostname del Load
+Balancer de Traefik. No se debe usar una IP del Load Balancer porque puede
+cambiar.
+
+## Certificado Let's Encrypt con Certbot
+
+Los certificados de Let's Encrypt tienen una validez de 90 días. En esta
+primera etapa se utiliza Certbot con un desafío DNS manual. El certificado y
+la clave privada no se guardan en el repositorio.
+
+En Windows se puede ejecutar Certbot desde WSL o desde Docker. Ejemplo con
+Docker Desktop y PowerShell:
+
+```powershell
+$certbotData = Join-Path (Get-Location) '.certbot'
+New-Item -ItemType Directory -Force $certbotData | Out-Null
+
+docker run --rm -it `
+  -v "${certbotData}:/etc/letsencrypt" `
+  certbot/certbot certonly --manual --preferred-challenges dns `
+  --email <EMAIL> --agree-tos --no-eff-email `
+  -d dev.chatbotlallastra.es
+```
+
+Cuando Certbot lo solicite, se debe crear en DonDominio un registro TXT:
+
+```text
+Tipo:   TXT
+Host:   _acme-challenge.dev
+Valor:  <TOKEN_MOSTRADO_POR_CERTBOT>
+TTL:    Por defecto
+```
+
+Después de que el registro TXT se propague, se continúa la ejecución de
+Certbot. Los archivos generados estarán en:
+
+```text
+.certbot/live/dev.chatbotlallastra.es/fullchain.pem
+.certbot/live/dev.chatbotlallastra.es/privkey.pem
+```
+
+## Secretos de GitHub
+
+El workflow `Deploy - Development` espera estos secretos en el entorno
+`Development`:
+
+- `DEV_TLS_CERTIFICATE`: contenido completo de `fullchain.pem`.
+- `DEV_TLS_PRIVATE_KEY`: contenido completo de `privkey.pem`.
+
+Se pueden cargar desde PowerShell sin mostrar su contenido:
+
+```powershell
+Get-Content -Raw .\.certbot\live\dev.chatbotlallastra.es\fullchain.pem |
+  gh secret set DEV_TLS_CERTIFICATE `
+    --env Development `
+    --repo DiegusNueva/chat-bot-lallastra
+
+Get-Content -Raw .\.certbot\live\dev.chatbotlallastra.es\privkey.pem |
+  gh secret set DEV_TLS_PRIVATE_KEY `
+    --env Development `
+    --repo DiegusNueva/chat-bot-lallastra
+```
+
+Después se ejecuta manualmente el workflow:
+
+```powershell
+gh workflow run "Deploy - Development" `
+  --repo DiegusNueva/chat-bot-lallastra
+```
+
+El workflow crea o actualiza el secreto Kubernetes
+`lallastra-dev-tls`, configura Traefik para `web` y `websecure`, y redirige
+HTTP a HTTPS.
+
+## Renovación
+
+El desafío DNS manual no renueva el certificado por sí solo. Antes de que
+expire, se debe repetir la emisión con Certbot, actualizar ambos secretos de
+GitHub y volver a ejecutar el workflow. Posteriormente se podrá automatizar
+con un proveedor DNS compatible o con cert-manager.
+
+El dominio PROD tendrá un certificado y una configuración independiente
+cuando se cree su Load Balancer.
