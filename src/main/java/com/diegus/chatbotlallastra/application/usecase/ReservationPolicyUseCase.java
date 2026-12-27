@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 public final class ReservationPolicyUseCase {
@@ -28,15 +29,22 @@ public final class ReservationPolicyUseCase {
     private static final Pattern ROOM_LANGUAGE = Pattern.compile(
             "\\b(habitaci[oó]n(?:es)?|room(?:s)?|apartamento(?:s)?|apartment(?:s)?)\\b",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern SPECIFIC_UNIT_AVAILABILITY = Pattern.compile(
+            "\\b(?:disponib\\p{L}*|available)\\s+(?:(?:la|el|the)\\s+)?([\\p{L}\\p{N}]+)\\b",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern SPECIFIC_UNIT_RESERVATION = Pattern.compile(
+            "\\breserv\\p{L}*\\s+(?:la|el|the)\\s+([\\p{L}\\p{N}]+)\\b",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Set<String> GENERIC_ACCOMMODATION_TERMS = Set.of(
+            "hotel", "apartamento", "apartamentos", "habitacion", "habitaciones",
+            "room", "rooms");
     private static final List<UnitProfile> STATIC_PROFILES = List.of(
             new UnitProfile("Azul", AccommodationId.HOTEL_RURAL, true, false, false, false),
             new UnitProfile("Verde", AccommodationId.HOTEL_RURAL, true, false, false, false),
             new UnitProfile("Amarilla", AccommodationId.HOTEL_RURAL, true, false, false, false),
             new UnitProfile("Roja", AccommodationId.HOTEL_RURAL, true, false, false, false),
             new UnitProfile("Ducha", AccommodationId.HOTEL_RURAL, true, true, false, false),
-            new UnitProfile("Hidro", AccommodationId.HOTEL_RURAL, false, false, true, false),
-            new UnitProfile("Rosa", AccommodationId.HOTEL_RURAL, false, false, false, true),
-            new UnitProfile("Golpeceri", AccommodationId.APARTAMENTOS, false, false, false, true));
+            new UnitProfile("Hidro", AccommodationId.HOTEL_RURAL, false, false, true, false));
 
     private final PropertyCatalogPort propertyCatalog;
     private final BookingRedirectionPort bookingRedirection;
@@ -214,10 +222,18 @@ public final class ReservationPolicyUseCase {
     }
 
     private boolean looksLikeSpecificUnit(String normalizedMessage) {
-        return normalizedMessage.contains("reservar la ")
+        if (normalizedMessage.contains("reservar la ")
                 || normalizedMessage.contains("reservar el ")
                 || normalizedMessage.contains("reserve the ")
-                || normalizedMessage.contains("book the ");
+                || normalizedMessage.contains("book the ")) {
+            return true;
+        }
+        if (SPECIFIC_UNIT_RESERVATION.matcher(normalizedMessage).find()) {
+            return true;
+        }
+        var availabilityMatch = SPECIFIC_UNIT_AVAILABILITY.matcher(normalizedMessage);
+        return availabilityMatch.find()
+                && !GENERIC_ACCOMMODATION_TERMS.contains(availabilityMatch.group(1));
     }
 
     private String normalize(String value) {

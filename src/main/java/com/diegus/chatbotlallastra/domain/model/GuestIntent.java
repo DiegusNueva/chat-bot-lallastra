@@ -10,7 +10,18 @@ public record GuestIntent(
         LocalDate checkIn,
         LocalDate checkOut,
         Integer adults,
-        List<Integer> childrenAges) {
+        List<Integer> childrenAges,
+        Boolean extraBed) {
+
+    public GuestIntent(
+            Type type,
+            AccommodationId accommodation,
+            LocalDate checkIn,
+            LocalDate checkOut,
+            Integer adults,
+            List<Integer> childrenAges) {
+        this(type, accommodation, checkIn, checkOut, adults, childrenAges, null);
+    }
 
     public GuestIntent {
         Objects.requireNonNull(type, "type must not be null");
@@ -32,6 +43,7 @@ public record GuestIntent(
             checkOut = null;
             adults = null;
             childrenAges = List.of();
+            extraBed = null;
         }
     }
 

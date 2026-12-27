@@ -1,5 +1,9 @@
 # Feature Specification: Hotel Booking Channel Rules
 
+> **Historical specification:** This feature describes the pre-V12 catalog. Flyway V12
+> supersedes its Rosa and Golpeceri reservation outcomes by retiring both units from the
+> active catalog. Use the current catalog and V12 behavior for implementation and validation.
+
 **Feature Branch**: `003-hotel-booking-channel-rules`
 
 **Created**: 2026-12-23

@@ -70,6 +70,20 @@ Known answers are attributed as `property-catalog`; the public route remains
 `/api/v1/chat`. Hotel arrival after 20:00 is qualified as requiring contact
 with the establishment and is never presented as guaranteed.
 
+Date-based price questions use the configured seasonal calendar and return the nightly
+base rate, extra-bed or occupancy supplements, the subtotal without VAT, the configured VAT,
+and the final price including VAT. A complete request such as “Queremos ir a La Aldea del
+3 de agosto al 17 con una cama supletoria” infers the next upcoming year when it is omitted
+and keeps the extra-bed supplement separate in the calculation.
+
+### Active catalog inventory (V12/V13)
+
+Flyway migration V12 removes the Golpeceri apartment and Rosa room from the active catalog,
+including their rates, configurations and reservation-channel policies. They must not appear
+in catalog evidence, reservation guidance or clarification lists. Historical migrations keep
+their original seed data for migration reproducibility; the current runtime catalog is the
+source of truth. V13 corrects the active capacity of El Corral to four guests.
+
 ### Run the frontend
 
 From `frontend/`:
@@ -109,7 +123,9 @@ The manual `Deploy - Development` workflow builds and publishes immutable
 commit-tagged images for the Spring Boot API and Angular frontend to ECR,
 creates the Kubernetes Secret and ConfigMap, applies the manifests, and waits
 for both rollouts. The same Traefik endpoint serves Angular at `/` and routes
-`/api` and `/actuator` to Spring Boot.
+`/api` and `/actuator` to Spring Boot. Development is exposed at
+`https://dev.chatbotlallastra.es`; production will use its own domain and
+HTTPS configuration later.
 
 Before running it, configure these additional secrets in the `Development`
 environment:
@@ -117,9 +133,10 @@ environment:
 - `DATABASE_URL`: JDBC URL such as `jdbc:postgresql://<host>:5432/lallastra`
 - `DATABASE_USERNAME`
 
-`DATABASE_PASSWORD` and `OPENAI_API_KEY` are also required. The application
-requires PostgreSQL with the `pgvector` extension; do not use `localhost` for
-`DATABASE_URL` from Kubernetes.
+`DATABASE_PASSWORD`, `OPENAI_API_KEY`, `DEV_TLS_CERTIFICATE` and
+`DEV_TLS_PRIVATE_KEY` are also required. The application requires PostgreSQL
+with the `pgvector` extension; do not use `localhost` for `DATABASE_URL` from
+Kubernetes.
 
 ### AWS infrastructure provisioning
 

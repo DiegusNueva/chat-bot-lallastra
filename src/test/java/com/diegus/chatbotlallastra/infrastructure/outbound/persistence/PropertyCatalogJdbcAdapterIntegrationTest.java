@@ -33,16 +33,18 @@ class PropertyCatalogJdbcAdapterIntegrationTest {
     }
 
     @Test
-    void migrationKeepsExistingVersionsAndLoadsApprovedCatalogRules() {
+    void migrationKeepsExistingVersionsAndRemovesRetiredCatalogUnits() {
         assertThat(jdbcTemplate.queryForList("""
                 SELECT version
                 FROM flyway_schema_history
-                WHERE version IN ('5', '6', '7', '8', '9')
-                ORDER BY version
-                """, String.class)).containsExactly("5", "6", "7", "8", "9");
+                WHERE version IN ('5', '6', '7', '8', '9', '10', '11', '12', '13')
+                ORDER BY CAST(version AS INTEGER)
+                """, String.class)).containsExactly(
+                "5", "6", "7", "8", "9", "10", "11", "12", "13");
 
-        var rooms = new PropertyCatalogJdbcAdapter(jdbcTemplate)
-                .findRooms(AccommodationId.HOTEL_RURAL);
+        PropertyCatalogJdbcAdapter adapter = new PropertyCatalogJdbcAdapter(jdbcTemplate);
+        var rooms = adapter.findRooms(AccommodationId.HOTEL_RURAL);
+        assertThat(rooms).extracting(room -> room.name()).doesNotContain("Rosa");
         var azul = rooms.stream().filter(room -> room.name().equals("Azul")).findFirst().orElseThrow();
         var ducha = rooms.stream().filter(room -> room.name().equals("Ducha")).findFirst().orElseThrow();
         var hidro = rooms.stream().filter(room -> room.name().equals("Hidro")).findFirst().orElseThrow();
@@ -58,16 +60,23 @@ class PropertyCatalogJdbcAdapterIntegrationTest {
                     assertThat(policy.reservable()).isTrue();
                 });
 
-        var golpeceri = new PropertyCatalogJdbcAdapter(jdbcTemplate)
-                .findApartments(AccommodationId.APARTAMENTOS).stream()
-                .filter(apartment -> apartment.name().equals("Golpeceri"))
+        var apartments = adapter.findApartments(AccommodationId.APARTAMENTOS);
+        assertThat(apartments).extracting(apartment -> apartment.name()).doesNotContain("Golpeceri");
+        var laAldea = apartments.stream()
+                .filter(apartment -> apartment.name().equals("La Aldea"))
                 .findFirst()
                 .orElseThrow();
-        assertThat(golpeceri.channelPolicies())
-                .hasSize(3)
-                .allSatisfy(policy -> assertThat(policy.reservable()).isFalse());
+        var laAldeaSpecialRate = laAldea.rates().stream()
+                .filter(rate -> rate.season().name().equals("ESPECIAL"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(laAldeaSpecialRate.extraBedSupplement()).isEqualByComparingTo("20.00");
+        var elCorral = apartments.stream()
+                .filter(apartment -> apartment.name().equals("El Corral"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(elCorral.capacity()).isEqualTo(4);
 
-        PropertyCatalogJdbcAdapter adapter = new PropertyCatalogJdbcAdapter(jdbcTemplate);
         var hotelInformation = adapter.findGuestInformation(AccommodationId.HOTEL_RURAL).orElseThrow();
         assertThat(hotelInformation.version().version()).isEqualTo("2.0.0");
         assertThat(hotelInformation.facts())

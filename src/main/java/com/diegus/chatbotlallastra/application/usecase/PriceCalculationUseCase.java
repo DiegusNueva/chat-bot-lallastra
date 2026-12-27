@@ -48,13 +48,28 @@ public final class PriceCalculationUseCase {
             Integer adults,
             List<Integer> childrenAges,
             Locale language) {
-        if (!isPriceQuestion(question) || accommodation == null || checkIn == null || checkOut == null
+        return answer(question, accommodation, checkIn, checkOut, adults, childrenAges, null, language);
+    }
+
+    public Optional<GuestReply> answer(
+            String question,
+            AccommodationId accommodation,
+            LocalDate checkIn,
+            LocalDate checkOut,
+            Integer adults,
+            List<Integer> childrenAges,
+            Boolean extraBed,
+            Locale language) {
+        if ((!isPriceQuestion(question) && !isStayQuoteQuestion(question))
+                || accommodation == null || checkIn == null || checkOut == null
                 || !checkOut.isAfter(checkIn) || language == null) {
             return Optional.empty();
         }
 
         List<Integer> safeChildrenAges = childrenAges == null ? List.of() : List.copyOf(childrenAges);
-        List<PriceQuote> quotes = selectQuotes(question, accommodation, checkIn, checkOut, adults, safeChildrenAges);
+        boolean extraBedRequested = Boolean.TRUE.equals(extraBed) || containsExtraBed(question);
+        List<PriceQuote> quotes = selectQuotes(
+                question, accommodation, checkIn, checkOut, adults, safeChildrenAges, extraBedRequested);
         if (quotes.isEmpty()) {
             return Optional.empty();
         }
@@ -75,7 +90,8 @@ public final class PriceCalculationUseCase {
             LocalDate checkIn,
             LocalDate checkOut,
             Integer adults,
-            List<Integer> childrenAges) {
+            List<Integer> childrenAges,
+            boolean extraBedRequested) {
         List<CatalogApartment> apartments = propertyCatalog.findApartments(AccommodationId.APARTAMENTOS);
         List<CatalogRoom> rooms = propertyCatalog.findRooms(AccommodationId.HOTEL_RURAL);
         String normalizedQuestion = normalize(question);
@@ -91,14 +107,15 @@ public final class PriceCalculationUseCase {
         if (!matchingApartments.isEmpty()) {
             matchingApartments.stream()
                     .map(apartment -> calculateApartment(
-                            apartment, checkIn, checkOut, adults, childrenAges))
+                            apartment, checkIn, checkOut, adults, childrenAges, extraBedRequested))
                     .flatMap(Optional::stream)
                     .forEach(quotes::add);
             return quotes;
         }
         if (!matchingRooms.isEmpty()) {
             matchingRooms.stream()
-                    .map(room -> calculateRoom(room, checkIn, checkOut, adults, childrenAges))
+                    .map(room -> calculateRoom(
+                            room, checkIn, checkOut, adults, childrenAges, extraBedRequested))
                     .flatMap(Optional::stream)
                     .forEach(quotes::add);
             return quotes;
@@ -107,12 +124,13 @@ public final class PriceCalculationUseCase {
         if (accommodation == AccommodationId.APARTAMENTOS) {
             apartments.stream()
                     .map(apartment -> calculateApartment(
-                            apartment, checkIn, checkOut, adults, childrenAges))
+                            apartment, checkIn, checkOut, adults, childrenAges, extraBedRequested))
                     .flatMap(Optional::stream)
                     .forEach(quotes::add);
         } else if (accommodation == AccommodationId.HOTEL_RURAL) {
             rooms.stream()
-                    .map(room -> calculateRoom(room, checkIn, checkOut, adults, childrenAges))
+                    .map(room -> calculateRoom(
+                            room, checkIn, checkOut, adults, childrenAges, extraBedRequested))
                     .flatMap(Optional::stream)
                     .forEach(quotes::add);
         }
@@ -124,12 +142,15 @@ public final class PriceCalculationUseCase {
             LocalDate checkIn,
             LocalDate checkOut,
             Integer adults,
-            List<Integer> childrenAges) {
-        Optional<BigDecimal> supplement = apartmentSupplement(apartment, adults, childrenAges);
-        if (supplement.isEmpty()) {
+            List<Integer> childrenAges,
+            boolean extraBedRequested) {
+        if (!isValidApartmentOccupancy(apartment, adults, childrenAges, extraBedRequested)) {
             return Optional.empty();
         }
         List<DailyPrice> dailyPrices = new ArrayList<>();
+        int guests = guestCount(adults, childrenAges);
+        BigDecimal occupancySupplement = guests >= 4
+                ? apartment.fourGuestSupplement() : ZERO;
         for (LocalDate date = checkIn; date.isBefore(checkOut); date = date.plusDays(1)) {
             Optional<CatalogSeason> season = propertyCatalog.findSeason(date);
             if (season.isEmpty()) {
@@ -141,9 +162,14 @@ public final class PriceCalculationUseCase {
             if (rate.isEmpty()) {
                 return Optional.empty();
             }
-            dailyPrices.add(new DailyPrice(season.orElseThrow(), rate.orElseThrow().nightlyPrice()));
+            SeasonalApartmentRate seasonalRate = rate.orElseThrow();
+            dailyPrices.add(new DailyPrice(
+                    season.orElseThrow(),
+                    seasonalRate.nightlyPrice(),
+                    occupancySupplement,
+                    extraBedRequested ? seasonalRate.extraBedSupplement() : ZERO));
         }
-        return Optional.of(toQuote(apartment.name(), dailyPrices, supplement.orElseThrow()));
+        return Optional.of(toQuote(apartment.name(), dailyPrices));
     }
 
     private Optional<PriceQuote> calculateRoom(
@@ -151,7 +177,8 @@ public final class PriceCalculationUseCase {
             LocalDate checkIn,
             LocalDate checkOut,
             Integer adults,
-            List<Integer> childrenAges) {
+            List<Integer> childrenAges,
+            boolean extraBedRequested) {
         List<DailyPrice> dailyPrices = new ArrayList<>();
         int guests = guestCount(adults, childrenAges);
         for (LocalDate date = checkIn; date.isBefore(checkOut); date = date.plusDays(1)) {
@@ -166,60 +193,58 @@ public final class PriceCalculationUseCase {
                 return Optional.empty();
             }
             BigDecimal supplement = ZERO;
-            if (guests > 2) {
+            if (extraBedRequested || guests > 2) {
                 if (guests > 3 || !room.permitsExtraBed()) {
                     return Optional.empty();
                 }
                 supplement = rate.orElseThrow().extraBedSupplement();
             }
             dailyPrices.add(new DailyPrice(
-                    season.orElseThrow(), rate.orElseThrow().basePrice(), supplement));
+                    season.orElseThrow(), rate.orElseThrow().basePrice(), ZERO, supplement));
         }
         return Optional.of(toQuote(room.name(), dailyPrices));
     }
 
-    private Optional<BigDecimal> apartmentSupplement(
+    private boolean isValidApartmentOccupancy(
             CatalogApartment apartment,
             Integer adults,
-            List<Integer> childrenAges) {
+            List<Integer> childrenAges,
+            boolean extraBedRequested) {
         int guests = guestCount(adults, childrenAges);
-        if (guests == 0) {
-            return Optional.of(ZERO);
-        }
         if (guests > apartment.capacity()) {
-            return Optional.empty();
+            return false;
         }
-        return Optional.of(guests >= 4 ? apartment.fourGuestSupplement() : ZERO);
-    }
-
-    private PriceQuote toQuote(String unitName, List<DailyPrice> dailyPrices, BigDecimal supplement) {
-        List<DailyPrice> adjustedPrices = dailyPrices.stream()
-                .map(price -> new DailyPrice(price.season(), price.basePrice(), supplement))
-                .toList();
-        return toQuote(unitName, adjustedPrices);
+        return !extraBedRequested
+                || (apartment.permitsExtraBed() && guests + 1 <= apartment.capacity());
     }
 
     private PriceQuote toQuote(String unitName, List<DailyPrice> dailyPrices) {
         Map<CatalogSeason, SeasonTotals> bySeason = new LinkedHashMap<>();
         for (DailyPrice dailyPrice : dailyPrices) {
             SeasonTotals current = bySeason.computeIfAbsent(
-                    dailyPrice.season(), ignored -> new SeasonTotals(0, ZERO, ZERO));
+                    dailyPrice.season(), ignored -> new SeasonTotals(0, ZERO, ZERO, ZERO));
             bySeason.put(dailyPrice.season(), new SeasonTotals(
                     current.nights() + 1,
                     current.baseTotal().add(dailyPrice.basePrice()),
-                    current.supplementTotal().add(dailyPrice.supplement())));
+                    current.occupancySupplementTotal().add(dailyPrice.occupancySupplement()),
+                    current.extraBedSupplementTotal().add(dailyPrice.extraBedSupplement())));
         }
         BigDecimal baseTotal = bySeason.values().stream()
                 .map(SeasonTotals::baseTotal)
                 .reduce(ZERO, BigDecimal::add);
-        BigDecimal supplementTotal = bySeason.values().stream()
-                .map(SeasonTotals::supplementTotal)
+        BigDecimal occupancySupplementTotal = bySeason.values().stream()
+                .map(SeasonTotals::occupancySupplementTotal)
                 .reduce(ZERO, BigDecimal::add);
+        BigDecimal extraBedSupplementTotal = bySeason.values().stream()
+                .map(SeasonTotals::extraBedSupplementTotal)
+                .reduce(ZERO, BigDecimal::add);
+        BigDecimal supplementTotal = occupancySupplementTotal.add(extraBedSupplementTotal);
         BigDecimal netTotal = money(baseTotal.add(supplementTotal));
         BigDecimal vat = money(netTotal.multiply(vatRate));
         return new PriceQuote(unitName, List.copyOf(bySeason.entrySet().stream()
                 .map(entry -> new SeasonQuote(entry.getKey(), entry.getValue()))
-                .toList()), money(baseTotal), money(supplementTotal), netTotal, vat, money(netTotal.add(vat)));
+                .toList()), money(baseTotal), money(occupancySupplementTotal),
+                money(extraBedSupplementTotal), netTotal, vat, money(netTotal.add(vat)));
     }
 
     private String renderAnswer(
@@ -242,11 +267,25 @@ public final class PriceCalculationUseCase {
             for (SeasonQuote season : quote.seasonQuotes()) {
                 answer.append("\n- ").append(season.nights()).append(spanish ? " noches, temporada " : " nights, ")
                         .append(season.season()).append(": ")
+                        .append(formatMoney(season.nightlyBasePrice(), language))
+                        .append(spanish ? " €/noche = " : " €/night = ")
                         .append(formatMoney(season.baseTotal(), language)).append(" €");
-            }
-            if (quote.supplementTotal().signum() > 0) {
-                answer.append(spanish ? "\n- Suplemento de ocupación: " : "\n- Occupancy supplement: ")
-                        .append(formatMoney(quote.supplementTotal(), language)).append(" €");
+                if (season.occupancySupplementTotal().signum() > 0) {
+                    answer.append(spanish
+                                    ? "\n- Suplemento por cuatro huéspedes: "
+                                    : "\n- Four-guest supplement: ")
+                            .append(formatMoney(season.nightlyOccupancySupplement(), language))
+                            .append(spanish ? " €/noche = " : " €/night = ")
+                            .append(formatMoney(season.occupancySupplementTotal(), language)).append(" €");
+                }
+                if (season.extraBedSupplementTotal().signum() > 0) {
+                    answer.append(spanish
+                                    ? "\n- Suplemento de cama supletoria: "
+                                    : "\n- Extra-bed supplement: ")
+                            .append(formatMoney(season.nightlyExtraBedSupplement(), language))
+                            .append(spanish ? " €/noche = " : " €/night = ")
+                            .append(formatMoney(season.extraBedSupplementTotal(), language)).append(" €");
+                }
             }
             answer.append(spanish ? "\n- Total sin IVA: " : "\n- Total before VAT: ")
                     .append(formatMoney(quote.netTotal(), language)).append(" €")
@@ -285,6 +324,36 @@ public final class PriceCalculationUseCase {
                 .anyMatch(term -> containsToken(normalized, term));
     }
 
+    private boolean isStayQuoteQuestion(String question) {
+        if (question == null || question.isBlank()) {
+            return false;
+        }
+        String normalized = normalize(question);
+        return (normalized.contains("ir a ")
+                || normalized.contains("queremos ")
+                || normalized.contains("vamos ")
+                || normalized.contains("estancia")
+                || normalized.contains("stay")
+                || normalized.contains("go to ")
+                || containsExtraBed(normalized))
+                && (normalized.matches(".*\\b\\d{1,2}\\b.*")
+                || normalized.contains("fecha")
+                || normalized.contains("date"));
+    }
+
+    private boolean containsExtraBed(String question) {
+        if (question == null || question.isBlank()) {
+            return false;
+        }
+        String normalized = normalize(question);
+        return normalized.contains("cama supletoria")
+                || normalized.contains("cama extra")
+                || normalized.contains("cama adicional")
+                || normalized.contains("extra bed")
+                || normalized.contains("additional bed")
+                || normalized.contains("rollaway bed");
+    }
+
     private String formatDate(LocalDate date) {
         return DATE_FORMAT.format(date);
     }
@@ -302,7 +371,7 @@ public final class PriceCalculationUseCase {
         return isSpanish(language) ? Locale.forLanguageTag("es-ES") : Locale.US;
     }
 
-    private BigDecimal money(BigDecimal amount) {
+    private static BigDecimal money(BigDecimal amount) {
         return amount.setScale(2, RoundingMode.HALF_UP);
     }
 
@@ -326,18 +395,43 @@ public final class PriceCalculationUseCase {
                 .replaceAll("\\s+", " ");
     }
 
-    private record DailyPrice(CatalogSeason season, BigDecimal basePrice, BigDecimal supplement) {
-        private DailyPrice(CatalogSeason season, BigDecimal basePrice) {
-            this(season, basePrice, ZERO);
-        }
+    private record DailyPrice(
+            CatalogSeason season,
+            BigDecimal basePrice,
+            BigDecimal occupancySupplement,
+            BigDecimal extraBedSupplement) {
     }
 
-    private record SeasonTotals(long nights, BigDecimal baseTotal, BigDecimal supplementTotal) {
+    private record SeasonTotals(
+            long nights,
+            BigDecimal baseTotal,
+            BigDecimal occupancySupplementTotal,
+            BigDecimal extraBedSupplementTotal) {
     }
 
-    private record SeasonQuote(CatalogSeason season, long nights, BigDecimal baseTotal) {
+    private record SeasonQuote(
+            CatalogSeason season,
+            long nights,
+            BigDecimal baseTotal,
+            BigDecimal occupancySupplementTotal,
+            BigDecimal extraBedSupplementTotal,
+            BigDecimal nightlyBasePrice,
+            BigDecimal nightlyOccupancySupplement,
+            BigDecimal nightlyExtraBedSupplement) {
         private SeasonQuote(CatalogSeason season, SeasonTotals totals) {
-            this(season, totals.nights(), totals.baseTotal());
+            this(
+                    season,
+                    totals.nights(),
+                    money(totals.baseTotal()),
+                    money(totals.occupancySupplementTotal()),
+                    money(totals.extraBedSupplementTotal()),
+                    averagePerNight(totals.baseTotal(), totals.nights()),
+                    averagePerNight(totals.occupancySupplementTotal(), totals.nights()),
+                    averagePerNight(totals.extraBedSupplementTotal(), totals.nights()));
+        }
+
+        private static BigDecimal averagePerNight(BigDecimal total, long nights) {
+            return total.divide(BigDecimal.valueOf(nights), 2, RoundingMode.HALF_UP);
         }
     }
 
@@ -345,7 +439,8 @@ public final class PriceCalculationUseCase {
             String unitName,
             List<SeasonQuote> seasonQuotes,
             BigDecimal baseTotal,
-            BigDecimal supplementTotal,
+            BigDecimal occupancySupplementTotal,
+            BigDecimal extraBedSupplementTotal,
             BigDecimal netTotal,
             BigDecimal vat,
             BigDecimal grossTotal) {

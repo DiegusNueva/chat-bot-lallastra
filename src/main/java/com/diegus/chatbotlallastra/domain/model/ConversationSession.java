@@ -13,10 +13,26 @@ public record ConversationSession(
         LocalDate departureDate,
         Integer adults,
         List<Integer> childrenAges,
+        boolean extraBed,
         LanguageCode language,
         Instant createdAt,
         Instant lastActivityAt,
         Instant expiresAt) {
+
+    public ConversationSession(
+            UUID sessionId,
+            AccommodationId accommodation,
+            LocalDate arrivalDate,
+            LocalDate departureDate,
+            Integer adults,
+            List<Integer> childrenAges,
+            LanguageCode language,
+            Instant createdAt,
+            Instant lastActivityAt,
+            Instant expiresAt) {
+        this(sessionId, accommodation, arrivalDate, departureDate, adults, childrenAges, false,
+                language, createdAt, lastActivityAt, expiresAt);
+    }
 
     public ConversationSession {
         Objects.requireNonNull(sessionId, "sessionId must not be null");
@@ -60,6 +76,7 @@ public record ConversationSession(
                 departureDate,
                 adults,
                 childrenAges,
+                extraBed,
                 language,
                 createdAt,
                 activityAt,
@@ -75,6 +92,21 @@ public record ConversationSession(
             LanguageCode newLanguage,
             Instant activityAt,
             SessionRetentionPolicy retentionPolicy) {
+        return withRelevantContext(
+                newAccommodation, newArrivalDate, newDepartureDate, newAdults, newChildrenAges,
+                extraBed, newLanguage, activityAt, retentionPolicy);
+    }
+
+    public ConversationSession withRelevantContext(
+            AccommodationId newAccommodation,
+            LocalDate newArrivalDate,
+            LocalDate newDepartureDate,
+            Integer newAdults,
+            List<Integer> newChildrenAges,
+            boolean newExtraBed,
+            LanguageCode newLanguage,
+            Instant activityAt,
+            SessionRetentionPolicy retentionPolicy) {
         Objects.requireNonNull(activityAt, "activityAt must not be null");
         Objects.requireNonNull(retentionPolicy, "retentionPolicy must not be null");
         if (activityAt.isBefore(lastActivityAt)) {
@@ -87,6 +119,7 @@ public record ConversationSession(
                 newDepartureDate,
                 newAdults,
                 newChildrenAges,
+                newExtraBed,
                 newLanguage,
                 createdAt,
                 activityAt,

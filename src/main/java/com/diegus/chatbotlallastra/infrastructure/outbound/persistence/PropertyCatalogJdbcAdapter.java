@@ -112,7 +112,8 @@ public final class PropertyCatalogJdbcAdapter implements PropertyCatalogPort {
         }
         List<ApartmentRow> rows = jdbcTemplate.query("""
                 SELECT a.id, aloj.nombre, a.capacidad, a.incremento_cuatro_personas,
-                       a.permite_cama_supletoria, p.temporada, p.precio_noche
+                       a.permite_cama_supletoria, p.temporada, p.precio_noche,
+                       p.cama_supletoria
                 FROM apartamento a
                 JOIN alojamiento aloj ON aloj.id = a.id
                 LEFT JOIN precio_apartamento p ON p.apartamento_id = a.id
@@ -120,7 +121,8 @@ public final class PropertyCatalogJdbcAdapter implements PropertyCatalogPort {
                 """, (rs, rowNum) -> new ApartmentRow(rs.getInt("id"), rs.getString("nombre"),
                         rs.getInt("capacidad"), rs.getBigDecimal("incremento_cuatro_personas"),
                         rs.getBoolean("permite_cama_supletoria"), rs.getString("temporada"),
-                        rs.getBigDecimal("precio_noche")));
+                        rs.getBigDecimal("precio_noche"),
+                        rs.getBigDecimal("cama_supletoria")));
         Map<Integer, CatalogApartment> apartments = new LinkedHashMap<>();
         for (ApartmentRow row : rows) {
             CatalogApartment current = apartments.computeIfAbsent(row.id(), ignored ->
@@ -129,7 +131,7 @@ public final class PropertyCatalogJdbcAdapter implements PropertyCatalogPort {
             if (row.season() != null) {
                 List<SeasonalApartmentRate> rates = new ArrayList<>(current.rates());
                 rates.add(new SeasonalApartmentRate(CatalogSeason.valueOf(row.season()),
-                        row.nightlyPrice()));
+                        row.nightlyPrice(), row.extraBedSupplement()));
                 apartments.put(row.id(), new CatalogApartment(current.id(), current.name(),
                         current.capacity(), current.fourGuestSupplement(), current.permitsExtraBed(), rates));
             }
@@ -333,7 +335,8 @@ public final class PropertyCatalogJdbcAdapter implements PropertyCatalogPort {
             java.math.BigDecimal fourGuestSupplement,
             boolean permitsExtraBed,
             String season,
-            java.math.BigDecimal nightlyPrice) {
+            java.math.BigDecimal nightlyPrice,
+            java.math.BigDecimal extraBedSupplement) {
     }
 
     private record RoomConfigurationRow(int roomId, RoomConfiguration configuration) {

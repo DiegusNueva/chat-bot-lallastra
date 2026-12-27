@@ -1,5 +1,8 @@
 # Research: Hotel Booking Channel Rules
 
+> **Historical research:** The pre-V12 negative policies for Rosa and Golpeceri are no longer
+> active. Flyway V12 retires both units and removes their dependent catalog data.
+
 ## Decision 1: Normalize room configurations
 
 **Decision**: Store approved room modes in a new `configuracion_habitacion` table and expose

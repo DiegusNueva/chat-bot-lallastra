@@ -61,18 +61,18 @@
       "accommodation": "HOTEL_RURAL",
       "language": "es",
       "question": "¿Cómo reservo la Rosa?",
-      "expectedDisposition": "NOT_RESERVABLE",
-      "requiredFacts": ["ningún otro canal"],
-      "forbiddenClaims": ["booking", "teléfono", "whatsapp", "correo"]
+      "expectedDisposition": "NEEDS_CLARIFICATION",
+      "requiredFacts": ["No reconozco esa habitación"],
+      "forbiddenClaims": ["Rosa", "Golpeceri", "booking", "teléfono", "whatsapp", "correo"]
     },
     {
       "id": "HOTEL-BOOKING-GOLPECERI",
       "accommodation": "APARTAMENTOS",
       "language": "es",
       "question": "¿Está disponible Golpeceri?",
-      "expectedDisposition": "NOT_RESERVABLE",
-      "requiredFacts": ["ningún otro canal"],
-      "forbiddenClaims": ["booking", "reserva confirmada"]
+      "expectedDisposition": "NEEDS_CLARIFICATION",
+      "requiredFacts": ["No reconozco esa habitación"],
+      "forbiddenClaims": ["Rosa", "Golpeceri", "booking", "reserva confirmada"]
     }
   ]
 }

@@ -28,7 +28,7 @@ public class ConversationHistoryAdapter implements ConversationHistoryPort {
 
     private static final String FIND_SESSION_SQL = """
             SELECT session_id, accommodation, arrival_date, departure_date, adults, children_ages,
-                   language, created_at, last_activity_at, expires_at
+                   extra_bed, language, created_at, last_activity_at, expires_at
             FROM conversation_session
             WHERE session_id = ?
             """;
@@ -60,14 +60,15 @@ public class ConversationHistoryAdapter implements ConversationHistoryPort {
         jdbcTemplate.update("""
                         INSERT INTO conversation_session (
                             session_id, accommodation, arrival_date, departure_date, adults,
-                            children_ages, language, created_at, last_activity_at, expires_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            children_ages, extra_bed, language, created_at, last_activity_at, expires_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ON CONFLICT (session_id) DO UPDATE SET
                             accommodation = EXCLUDED.accommodation,
                             arrival_date = EXCLUDED.arrival_date,
                             departure_date = EXCLUDED.departure_date,
                             adults = EXCLUDED.adults,
                             children_ages = EXCLUDED.children_ages,
+                            extra_bed = EXCLUDED.extra_bed,
                             language = EXCLUDED.language,
                             created_at = EXCLUDED.created_at,
                             last_activity_at = EXCLUDED.last_activity_at,
@@ -79,6 +80,7 @@ public class ConversationHistoryAdapter implements ConversationHistoryPort {
                 session.departureDate(),
                 session.adults(),
                 session.childrenAges().stream().map(String::valueOf).collect(Collectors.joining(",")),
+                session.extraBed(),
                 session.language().name(),
                 Timestamp.from(session.createdAt()),
                 Timestamp.from(session.lastActivityAt()),
@@ -120,6 +122,7 @@ public class ConversationHistoryAdapter implements ConversationHistoryPort {
                 resultSet.getObject("departure_date", LocalDate.class),
                 (Integer) resultSet.getObject("adults"),
                 parseChildrenAges(childrenAges),
+                resultSet.getBoolean("extra_bed"),
                 LanguageCode.valueOf(resultSet.getString("language")),
                 resultSet.getTimestamp("created_at").toInstant(),
                 resultSet.getTimestamp("last_activity_at").toInstant(),

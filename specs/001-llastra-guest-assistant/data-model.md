@@ -17,6 +17,7 @@ Represents one guest conversation and its retained context.
 | `departureDate` | LocalDate, optional | Must follow arrival date |
 | `adults` | Positive integer, optional | Required before availability lookup |
 | `childrenAges` | List of non-negative integers, optional | Retained only when relevant to the selected source |
+| `extraBed` | Boolean | Whether the guest explicitly requested an extra bed for the current pricing context |
 | `language` | LanguageCode | Spanish or English for v1 |
 | `createdAt` | Instant | Set on first event |
 | `lastActivityAt` | Instant | Updated on each accepted turn |
@@ -87,14 +88,19 @@ and row mappings remain in infrastructure.
 | `habitacion` / Room record | `id` integer PK, `disponible` boolean, `tipo` string, `hotel_id` FK, `permite_cama_supletoria` boolean | `disponible` is static catalog data, not date-specific occupancy |
 | `precio_habitacion` / Room seasonal rate | `habitacion_id` FK, `temporada`, `precio_base` decimal, `cama_supletoria` decimal | One row per room and season; `temporada` is `ALTA`, `MEDIA`, or `BAJA`; amounts are non-negative |
 | `apartamento` / Apartment record | `id` integer PK/FK to `alojamiento.id`, `disponible` boolean, `capacidad` positive integer, `incremento_cuatro_personas` decimal, `permite_cama_supletoria` boolean | One subtype record per apartment; `disponible` is static catalog data, not date-specific occupancy |
-| `precio_apartamento` / Apartment seasonal rate | `apartamento_id` FK, `temporada`, `precio_noche` decimal | One row per apartment and season; `temporada` is `ALTA`, `MEDIA`, or `BAJA`; amount is non-negative |
+| `precio_apartamento` / Apartment seasonal rate | `apartamento_id` FK, `temporada`, `precio_noche` decimal, `cama_supletoria` decimal | One row per apartment and season; `temporada` is `ALTA`, `MEDIA`, or `BAJA`; amounts are non-negative |
 
 Seeded IDs and values are fixed by the supplied dataset. Catalog results use the
 `property-catalog` source attribution. Room base rates, apartment nightly rates, and
-supplements are returned separately. Since there is no season-to-date calendar or pricing
-formula, the catalog must not assign a season to requested dates or calculate a combined
-guest-specific total. Static `habitacion.disponible` must not be reported as availability
-for a requested stay.
+Supplements are returned separately. When a configured season calendar maps every requested
+night and the requested occupancy is valid, the application may calculate the combined
+subtotal, VAT and final total using the stored supplement rules. Static
+`habitacion.disponible` must not be reported as availability for a requested stay.
+
+Migration V12 is the current catalog state: the Golpeceri apartment and Rosa room, together
+with their dependent rates, configurations and reservation-channel policies, are retired and
+must not be returned by catalog queries or guest-facing answers. V5-V11 remain historical
+migrations and are not rewritten.
 
 ### CuratedKnowledgeDocument
 
@@ -186,7 +192,9 @@ credentials.
 - User-supplied values cannot select a web URL or MCP tool name.
 - Catalog questions use fixed parameterized reads. If no configured season calendar maps
   requested dates to a season, show stored rates by season without claiming which rate
-  applies; display supplements separately until application rules are specified.
+  applies. When every requested night maps to a season and the required occupancy and
+  supplement rules are defined, show the base rate, each supplement, subtotal without VAT,
+  configured VAT, and final total with VAT; otherwise do not invent an amount.
 - Only dynamically discovered read-only MCP availability capabilities or the read-only Apify
   adapter may be called. A failed, timed-out, empty, incompatible, or ambiguous source result
   cannot be translated into confirmed availability.

@@ -42,7 +42,15 @@ class ChatOrchestrationUseCaseTest {
         mixed = mock(AnswerMixedQuestionUseCase.class);
         orchestration = new ChatOrchestrationUseCase(
                 classifier, contextService, knowledge, availability, mixed);
-        when(contextService.updateContext(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(contextService.updateContext(
+                nullable(UUID.class),
+                nullable(GuestIntent.class),
+                nullable(AccommodationId.class),
+                nullable(LocalDate.class),
+                nullable(LocalDate.class),
+                nullable(Integer.class),
+                nullable(List.class),
+                nullable(Locale.class)))
                 .thenAnswer(invocation -> session(invocation.getArgument(0), invocation.getArgument(2),
                         invocation.getArgument(3), invocation.getArgument(4), invocation.getArgument(5),
                         invocation.getArgument(6), invocation.getArgument(7)));
@@ -61,12 +69,28 @@ class ChatOrchestrationUseCaseTest {
         when(classifier.classify("Hello", Locale.ENGLISH))
                 .thenReturn(intent(GuestIntent.Type.CONVERSATIONAL));
         when(classifier.classify("Maybe?", Locale.ENGLISH)).thenReturn(intent(GuestIntent.Type.UNCLEAR));
-        when(knowledge.answer(anyString(), any(), any())).thenReturn(reply(SourceType.WEB));
+        when(knowledge.answer(
+                anyString(), nullable(AccommodationId.class), nullable(Locale.class)))
+                .thenReturn(reply(SourceType.WEB));
         when(knowledge.answerConversational("Hello", Locale.ENGLISH))
                 .thenReturn(new GuestReply("Hello, how are you?", List.of(), false, false));
-        when(availability.checkAvailability(any(), any(), any(), any(), any(), any()))
+        when(availability.checkAvailability(
+                nullable(LocalDate.class),
+                nullable(LocalDate.class),
+                nullable(Integer.class),
+                nullable(AccommodationId.class),
+                nullable(List.class),
+                nullable(Locale.class)))
                 .thenReturn(reply(SourceType.MISTER_PLAN));
-        when(mixed.answer(anyString(), any(), any(), any(), any(), any(), any()))
+        when(mixed.answer(
+                anyString(),
+                nullable(AccommodationId.class),
+                nullable(LocalDate.class),
+                nullable(LocalDate.class),
+                nullable(Integer.class),
+                nullable(List.class),
+                nullable(Boolean.class),
+                nullable(Locale.class)))
                 .thenReturn(new GuestReply("Breakfast is served; availability is subject to confirmation.",
                         List.of(source(SourceType.WEB), source(SourceType.MISTER_PLAN)), true, false));
 
@@ -89,8 +113,22 @@ class ChatOrchestrationUseCaseTest {
         assertThat(unclear.fallback()).isFalse();
         verify(knowledge, times(1)).answer(anyString(), any(), any());
         verify(knowledge).answerConversational("Hello", Locale.ENGLISH);
-        verify(availability, times(1)).checkAvailability(any(), any(), any(), any(), any(), any());
-        verify(mixed, times(1)).answer(anyString(), any(), any(), any(), any(), any(), any());
+        verify(availability, times(1)).checkAvailability(
+                nullable(LocalDate.class),
+                nullable(LocalDate.class),
+                nullable(Integer.class),
+                nullable(AccommodationId.class),
+                nullable(List.class),
+                nullable(Locale.class));
+        verify(mixed, times(1)).answer(
+                anyString(),
+                nullable(AccommodationId.class),
+                nullable(LocalDate.class),
+                nullable(LocalDate.class),
+                nullable(Integer.class),
+                nullable(List.class),
+                nullable(Boolean.class),
+                nullable(Locale.class));
     }
 
     @Test
@@ -173,7 +211,7 @@ class ChatOrchestrationUseCaseTest {
         GuestReply direct = orchestration.answer(
                 UUID.randomUUID(), "Quiero reservar la Hidro por Booking", AccommodationId.HOTEL_RURAL,
                 null, null, null, List.of(), Locale.forLanguageTag("es"));
-        GuestReply terminal = orchestration.answer(
+        GuestReply retired = orchestration.answer(
                 UUID.randomUUID(), "Quiero reservar la Rosa", AccommodationId.HOTEL_RURAL,
                 null, null, null, List.of(), Locale.forLanguageTag("es"));
 
@@ -182,8 +220,8 @@ class ChatOrchestrationUseCaseTest {
         assertThat(direct.answer()).containsIgnoringCase("contacto directo")
                 .contains("+34 900 000 000")
                 .doesNotContain("booking.example");
-        assertThat(terminal.answer()).containsIgnoringCase("ningún otro canal")
-                .doesNotContain("+34 900 000 000", "booking.example");
+        assertThat(retired.answer()).containsIgnoringCase("No reconozco esa habitación")
+                .doesNotContain("Rosa", "Golpeceri", "+34 900 000 000", "booking.example");
         verifyNoInteractions(knowledge, availability, mixed);
     }
 

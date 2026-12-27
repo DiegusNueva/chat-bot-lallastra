@@ -9,9 +9,9 @@
 Build a Java 25 guest-support API for the Hotel Rural and Apartamentos. A versioned REST
 endpoint routes conversational requests to curated website RAG, read-only MCP availability
 lookups, or both. When Booking and Mister Plan are both disabled, a JDBC catalog adapter reads
-the seeded accommodation, room, apartment, capacity, and seasonal-price records from the
-existing PostgreSQL database; it never treats static room status as date-specific availability
-or calculates totals from undefined supplements. Hexagonal ports keep the domain
+the seeded accommodation, room, apartment, capacity, seasonal-price and extra-bed records from
+the existing PostgreSQL database; it never treats static room status as date-specific
+availability or calculates totals when a required supplement rule is undefined. Hexagonal ports keep the domain
 provider-agnostic, session context is retained for 30 days after the latest activity, and
 unavailable sources degrade safely. Spring AI adapters support local Ollama or production
 OpenAI. PostgreSQL stores the catalog and minimal session context through JDBC; PGVector is
@@ -201,10 +201,10 @@ Apartments, seven rooms, and the seasonal rates exactly as supplied. Catalog ans
 attributed as `property-catalog`; website RAG remains available for facts not represented in
 the catalog. A date-specific availability request without an enabled operational source uses
 the configured safe fallback; the catalog's `disponible` field is not a dated booking
-calendar. Return room base rates, apartment nightly rates, and stored supplements separately;
-do not select a season for dates without a configured calendar or compute a guest-specific
-total from undefined supplement rules. No catalog write/admin endpoint or LLM-generated SQL
-is in scope.
+calendar. Return room base rates, apartment nightly rates, and stored supplements separately. When dates
+map to configured seasons and the occupancy/extra-bed rules are defined, calculate the subtotal,
+configured VAT and final total; otherwise do not invent a rate or supplement. No catalog
+write/admin endpoint or LLM-generated SQL is in scope.
 
 **Scale/Scope**: One service serving two accommodations and one public chat endpoint. Traffic
 volume and horizontal-scaling targets are not specified; persistent sessions must work

@@ -83,13 +83,25 @@ public final class AnswerKnowledgeQuestionUseCase {
             Integer adults,
             List<Integer> childrenAges,
             Locale language) {
+        return answer(question, accommodation, checkIn, checkOut, adults, childrenAges, null, language);
+    }
+
+    public GuestReply answer(
+            String question,
+            AccommodationId accommodation,
+            LocalDate checkIn,
+            LocalDate checkOut,
+            Integer adults,
+            List<Integer> childrenAges,
+            Boolean extraBed,
+            Locale language) {
         Objects.requireNonNull(language, "language must not be null");
         if (question == null || question.isBlank()) {
             throw new IllegalArgumentException("Question must not be blank");
         }
         if (priceCalculation != null) {
             var priceReply = priceCalculation.answer(
-                    question, accommodation, checkIn, checkOut, adults, childrenAges, language);
+                    question, accommodation, checkIn, checkOut, adults, childrenAges, extraBed, language);
             if (priceReply.isPresent()) {
                 return priceReply.orElseThrow();
             }
@@ -166,8 +178,8 @@ public final class AnswerKnowledgeQuestionUseCase {
                 "temporada", "temporadas", "season", "seasons",
                 "capacidad", "capacity", "cama", "bed", "individual", "doble", "double",
                 "triple", "booking", "mister plan", "reserv", "canal", "channel",
-                "azul", "verde", "amarilla", "roja", "rosa", "ducha", "hidro",
-                "golpeceri", "mascot", "pet", "estancia", "stay", "noches", "nights",
+                "azul", "verde", "amarilla", "roja", "ducha", "hidro",
+                "mascot", "pet", "estancia", "stay", "noches", "nights",
                 "cancel", "importe", "minimum reservation", "desayuno", "breakfast",
                 "entrada", "salida", "check in", "check-in", "check out", "check-out",
                 "llegada", "arrival", "after 20", "late arrival", "arrive late",
@@ -234,12 +246,10 @@ public final class AnswerKnowledgeQuestionUseCase {
         guestInformation.ifPresent(information -> appendGuestInformationEvidence(
                 evidence, information, language));
         evidence.append(isSpanish(language)
-                ? "\nCatalog rules: prices are listed by season; no rule is configured to map"
-                        + " calendar dates to a season or calculate a period total; supplements"
-                        + " must be shown separately."
-                : "\nCatalog rules: prices are listed by season; no rule is configured to map"
-                        + " calendar dates to a season or calculate a period total; supplements"
-                        + " must be shown separately.");
+        ? "\nCatalog rules: dated quotes use the configured season calendar and show"
+                + " base rates, supplements, VAT and the final total separately."
+        : "\nCatalog rules: dated quotes use the configured season calendar and show"
+                + " base rates, supplements, VAT and the final total separately.");
         return evidence.toString();
     }
 
@@ -765,7 +775,8 @@ public final class AnswerKnowledgeQuestionUseCase {
     }
 
     private String formatApartmentRate(SeasonalApartmentRate rate) {
-        return rate.season() + " nightly price " + formatMoney(rate.nightlyPrice()) + " EUR";
+        return rate.season() + " nightly price " + formatMoney(rate.nightlyPrice())
+                + " EUR; extra-bed supplement " + formatMoney(rate.extraBedSupplement()) + " EUR";
     }
 
     private String formatMoney(java.math.BigDecimal amount) {

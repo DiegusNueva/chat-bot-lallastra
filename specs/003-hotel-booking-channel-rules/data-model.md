@@ -1,5 +1,9 @@
 # Data Model: Hotel Booking Channel Rules
 
+> **Historical data model:** Flyway V12 supersedes the Rosa and Golpeceri rows described here
+> by removing those units and their dependent rates, configurations and channel policies from
+> the active catalog.
+
 ## Existing tables preserved
 
 The feature reads, but does not alter, the existing `alojamiento`, `habitacion`,
