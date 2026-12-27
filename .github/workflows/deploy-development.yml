@@ -14,8 +14,6 @@ env:
   AWS_REGION: ${{ vars.AWS_REGION }}
   EKS_CLUSTER_NAME: ${{ vars.EKS_CLUSTER_NAME }}
   ECR_REPOSITORY_NAME: ${{ vars.ECR_REPOSITORY_NAME }}
-  DEV_HOSTNAME: dev.chatbotlallastra.es
-  TLS_SECRET_NAME: lallastra-dev-tls
   KUBE_NAMESPACE: lallastra
 
 jobs:
@@ -44,8 +42,6 @@ jobs:
           DATABASE_USERNAME: ${{ secrets.DATABASE_USERNAME }}
           DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          DEV_TLS_CERTIFICATE: ${{ secrets.DEV_TLS_CERTIFICATE }}
-          DEV_TLS_PRIVATE_KEY: ${{ secrets.DEV_TLS_PRIVATE_KEY }}
         run: |
           set -Eeuo pipefail
 
@@ -56,7 +52,7 @@ jobs:
             fi
           done
 
-          for secret_name in DATABASE_URL DATABASE_USERNAME DATABASE_PASSWORD OPENAI_API_KEY DEV_TLS_CERTIFICATE DEV_TLS_PRIVATE_KEY; do
+          for secret_name in DATABASE_URL DATABASE_USERNAME DATABASE_PASSWORD OPENAI_API_KEY; do
             if [[ -z "${!secret_name:-}" ]]; then
               echo "::error title=Missing deployment secret::$secret_name must be configured in the Development environment."
               exit 1
@@ -68,17 +64,7 @@ jobs:
             exit 1
           fi
 
-          if ! grep -q -- '-----BEGIN CERTIFICATE-----' <<< "$DEV_TLS_CERTIFICATE"; then
-            echo "::error title=Invalid TLS certificate::DEV_TLS_CERTIFICATE must contain a PEM certificate."
-            exit 1
-          fi
-
-          if ! grep -q -- '-----BEGIN .*PRIVATE KEY-----' <<< "$DEV_TLS_PRIVATE_KEY"; then
-            echo "::error title=Invalid TLS private key::DEV_TLS_PRIVATE_KEY must contain a PEM private key."
-            exit 1
-          fi
-
-          echo "Deployment configuration is complete."
+          echo "Deployment configuration is complete. Development will be exposed through the HTTP LoadBalancer address."
 
       - name: Build and push image to ECR
         shell: bash
@@ -116,8 +102,6 @@ jobs:
           DATABASE_USERNAME: ${{ secrets.DATABASE_USERNAME }}
           DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          DEV_TLS_CERTIFICATE: ${{ secrets.DEV_TLS_CERTIFICATE }}
-          DEV_TLS_PRIVATE_KEY: ${{ secrets.DEV_TLS_PRIVATE_KEY }}
           MISTERPLAN_MCP_TOKEN: ${{ secrets.MISTERPLAN_MCP_TOKEN }}
           BOOKING_API_KEY: ${{ secrets.BOOKING_API_KEY }}
           BOOKING_AFFILIATE_ID: ${{ secrets.BOOKING_AFFILIATE_ID }}
@@ -226,25 +210,9 @@ jobs:
             --output yaml |
             kubectl apply --filename -
 
-          tls_certificate_file="$RUNNER_TEMP/dev-fullchain.pem"
-          tls_private_key_file="$RUNNER_TEMP/dev-privkey.pem"
-          trap 'rm -f "$tls_certificate_file" "$tls_private_key_file"' EXIT
-          printf '%s\n' "$DEV_TLS_CERTIFICATE" > "$tls_certificate_file"
-          printf '%s\n' "$DEV_TLS_PRIVATE_KEY" > "$tls_private_key_file"
-          chmod 600 "$tls_certificate_file" "$tls_private_key_file"
-
-          kubectl create secret tls "$TLS_SECRET_NAME" \
-            --namespace "$KUBE_NAMESPACE" \
-            --cert="$tls_certificate_file" \
-            --key="$tls_private_key_file" \
-            --dry-run=client \
-            --output yaml |
-            kubectl apply --filename -
-
           kubectl apply \
             --filename deploy/k8s/service.yaml \
             --filename deploy/k8s/frontend-service.yaml \
-            --filename deploy/k8s/https-redirect-middleware.yaml \
             --filename deploy/k8s/ingress.yaml
 
           sed "s|image: lallastra-guest-assistant:latest|image: ${ECR_URI}:${IMAGE_TAG}|" \
@@ -291,6 +259,20 @@ jobs:
         shell: bash
         run: |
           set +e
+
+          echo "=== Kubernetes context ==="
+          if [[ -z "${AWS_REGION:-}" || -z "${EKS_CLUSTER_NAME:-}" ]]; then
+            echo "AWS_REGION or EKS_CLUSTER_NAME is unavailable; Kubernetes diagnostics skipped."
+            exit 0
+          fi
+          if ! aws eks update-kubeconfig \
+              --name "$EKS_CLUSTER_NAME" \
+              --region "$AWS_REGION" \
+              --alias "$EKS_CLUSTER_NAME"; then
+            echo "Unable to configure the EKS context; Kubernetes diagnostics skipped."
+            exit 0
+          fi
+          kubectl config current-context || true
 
           echo "=== Pods ==="
           kubectl get pods \
@@ -355,6 +337,6 @@ jobs:
             echo "| Frontend image | \`${ECR_URI}:${IMAGE_TAG}-frontend\` |"
             echo "| Namespace | \`$KUBE_NAMESPACE\` |"
             echo "| Ingress | \`${load_balancer_address:-pending}\` |"
-            echo "| Development hostname | \`https://${DEV_HOSTNAME}/\` |"
-            echo "| Chat API | \`https://${DEV_HOSTNAME}/api/v1/chat\` |"
+            echo "| Development URL | \`http://${load_balancer_address:-pending}/\` |"
+            echo "| Chat API | \`http://${load_balancer_address:-pending}/api/v1/chat\` |"
           } >> "$GITHUB_STEP_SUMMARY"

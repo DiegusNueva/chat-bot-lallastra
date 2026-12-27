@@ -6,17 +6,11 @@ metadata:
   labels:
     app.kubernetes.io/name: lallastra-guest-assistant
   annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-    traefik.ingress.kubernetes.io/router.middlewares: lallastra-https-redirect@kubernetescrd
+    traefik.ingress.kubernetes.io/router.entrypoints: web
 spec:
   ingressClassName: traefik
-  tls:
-    - hosts:
-        - dev.chatbotlallastra.es
-      secretName: lallastra-dev-tls
   rules:
-    - host: dev.chatbotlallastra.es
-      http:
+    - http:
         paths:
           - path: /
             pathType: Prefix

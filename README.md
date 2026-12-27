@@ -123,13 +123,10 @@ The manual `Deploy - Development` workflow builds and publishes immutable
 commit-tagged images for the Spring Boot API and Angular frontend to ECR,
 creates the Kubernetes Secret and ConfigMap, applies the manifests, and waits
 for both rollouts. The same Traefik endpoint serves Angular at `/` and routes
-`/api` and `/actuator` to Spring Boot.
-
-Development is exposed at `https://dev.chatbotlallastra.es`. Production will
-use `https://chatbotlallastra.es`; the two environments have independent DNS
-and TLS configuration. The Certbot/Let's Encrypt process and the required
-GitHub environment secrets are documented in
-[`docs/deployment/https.md`](docs/deployment/https.md).
+`/api` and `/actuator` to Spring Boot. Until DNS and TLS are available,
+Development is exposed through the HTTP address of the AWS Load Balancer,
+which the workflow writes to the job summary. Production will use its own
+domain and HTTPS configuration later.
 
 Before running it, configure these additional secrets in the `Development`
 environment:
@@ -137,10 +134,10 @@ environment:
 - `DATABASE_URL`: JDBC URL such as `jdbc:postgresql://<host>:5432/lallastra`
 - `DATABASE_USERNAME`
 
-`DATABASE_PASSWORD`, `OPENAI_API_KEY`, `DEV_TLS_CERTIFICATE` and
-`DEV_TLS_PRIVATE_KEY` are also required. The application requires PostgreSQL
-with the `pgvector` extension; do not use `localhost` for `DATABASE_URL` from
-Kubernetes.
+`DATABASE_PASSWORD` and `OPENAI_API_KEY` are also required. TLS certificate
+secrets are intentionally not required for the temporary HTTP deployment. The
+application requires PostgreSQL with the `pgvector` extension; do not use
+`localhost` for `DATABASE_URL` from Kubernetes.
 
 ### AWS infrastructure provisioning
 

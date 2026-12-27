@@ -1,17 +1,31 @@
 # HTTPS and environment domains
 
+> **Current status:** DNS and TLS for Development are deferred. The current
+> `Deploy - Development` workflow intentionally uses HTTP through the Traefik
+> Load Balancer and does not require a hostname or certificate secrets.
+
 La aplicación separa los entornos mediante dominios controlados por el proyecto:
 
 | Entorno | URL | Estado |
 |---|---|---|
-| DEV | `https://dev.chatbotlallastra.es` | EKS `lallastra-dev` |
+| DEV | `http://<TRAEFIK_LOAD_BALANCER>` | HTTP temporal en EKS `lallastra-dev` |
 | PROD | `https://chatbotlallastra.es` | Se configurará posteriormente |
 
-El subdominio DEV usa un registro DNS `CNAME` hacia el hostname del Load
-Balancer de Traefik. No se debe usar una IP del Load Balancer porque puede
-cambiar.
+La dirección actual de DEV se obtiene en el resumen del workflow
+`Deploy - Development` o con:
+
+```powershell
+kubectl get service traefik --namespace traefik
+```
+
+Cuando el DNS esté disponible, el subdominio DEV usará un registro DNS
+`CNAME` hacia el hostname del Load Balancer de Traefik. No se debe usar una IP
+del Load Balancer porque puede cambiar.
 
 ## Certificado Let's Encrypt con Certbot
+
+Estas instrucciones se aplicarán cuando se habilite HTTPS; no son necesarias
+para el despliegue HTTP actual.
 
 Los certificados de Let's Encrypt tienen una validez de 90 días. En esta
 primera etapa se utiliza Certbot con un desafío DNS manual. El certificado y
@@ -50,8 +64,8 @@ Certbot. Los archivos generados estarán en:
 
 ## Secretos de GitHub
 
-El workflow `Deploy - Development` espera estos secretos en el entorno
-`Development`:
+Cuando se habilite TLS, el workflow `Deploy - Development` volverá a esperar
+estos secretos en el entorno `Development`:
 
 - `DEV_TLS_CERTIFICATE`: contenido completo de `fullchain.pem`.
 - `DEV_TLS_PRIVATE_KEY`: contenido completo de `privkey.pem`.
@@ -70,15 +84,15 @@ Get-Content -Raw .\.certbot\live\dev.chatbotlallastra.es\privkey.pem |
     --repo DiegusNueva/chat-bot-lallastra
 ```
 
-Después se ejecuta manualmente el workflow:
+Cuando se habilite TLS, se ejecutará manualmente el workflow:
 
 ```powershell
 gh workflow run "Deploy - Development" `
   --repo DiegusNueva/chat-bot-lallastra
 ```
 
-El workflow crea o actualiza el secreto Kubernetes
-`lallastra-dev-tls`, configura Traefik para `web` y `websecure`, y redirige
+El workflow volverá a crear o actualizar el secreto Kubernetes
+`lallastra-dev-tls`, configurará Traefik para `web` y `websecure`, y redirigirá
 HTTP a HTTPS.
 
 ## Renovación
