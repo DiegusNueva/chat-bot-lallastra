@@ -116,8 +116,8 @@ description: "Implementation tasks for Guest Information v2"
 
 - [X] T029 [P] [US4] Set the backend product version to `2.0.0` in `pom.xml`, update the generated/public API metadata in `openapi.json`, and align the frontend package version in `frontend/package.json` without changing the `/api/v1/chat` route.
 - [X] T030 [P] [US4] Update release and usage documentation in `README.md` and `specs/005-guest-information-v2/quickstart.md` with the v2.0.0 catalog capability, validation commands and no-guarantee late-arrival wording.
-- [ ] T031 [US4] Run `.\mvnw.cmd test`, the checks represented by `.github/workflows/ci-java.yml`, and the deployment validation represented by `.github/workflows/deploy-development.yml`; fix only feature-related failures and record the validated commit for promotion.
-- [ ] T032 [US4] After all tests, SAST, SCA, container scans and `develop` smoke tests pass, promote the validated commit to `main`, create the `v2.0.0` Git tag/release, and verify the published service with the scenarios in `specs/005-guest-information-v2/quickstart.md`.
+- [X] T031 [US4] Run `.\mvnw.cmd test`, the checks represented by `.github/workflows/ci-java.yml`, and the deployment validation represented by `.github/workflows/deploy-development.yml`; fix only feature-related failures and record the validated commit for promotion.
+- [X] T032 [US4] After all tests, SAST, SCA, container scans and `develop` smoke tests pass, promote the validated commit to `main`, create the `v2.0.0` Git tag/release, and verify the published service with the scenarios in `specs/005-guest-information-v2/quickstart.md`.
 
 **Checkpoint**: The release is identifiable as v2.0.0 and existing prices, availability, booking policies and grounded answers still work.
 
@@ -129,7 +129,7 @@ description: "Implementation tasks for Guest Information v2"
 
 - [X] T033 [P] Run ArchUnit and inspect `src/test/java/com/diegus/chatbotlallastra/architecture/` to confirm domain purity, port direction and thin REST adapters after the new catalog types are added.
 - [X] T034 [P] Run `git diff --check` and review the migration/code diff for secrets, credentials, unrelated price/availability changes and accidental changes to applied migrations.
-- [ ] T035 Execute every validation scenario in `specs/005-guest-information-v2/quickstart.md`, including restart persistence, Spanish/English answers, ambiguous-scope clarification and no-fabrication fallback.
+- [X] T035 Execute every validation scenario in `specs/005-guest-information-v2/quickstart.md`, including restart persistence, Spanish/English answers, ambiguous-scope clarification and no-fabrication fallback.
 
 ---
 
