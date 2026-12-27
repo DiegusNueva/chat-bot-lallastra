@@ -38,7 +38,7 @@ class PropertyCatalogJdbcAdapterIntegrationTest {
                 SELECT version
                 FROM flyway_schema_history
                 WHERE version IN ('5', '6', '7', '8', '9', '10', '11', '12')
-                ORDER BY version
+                ORDER BY CAST(version AS INTEGER)
                 """, String.class)).containsExactly(
                 "5", "6", "7", "8", "9", "10", "11", "12");
 
