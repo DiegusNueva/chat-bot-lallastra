@@ -54,11 +54,13 @@ public final class ConversationContextService {
                 || intent.checkIn() != null || intent.checkOut() != null
                 || requestedAdults != null || intent.adults() != null
                 || (requestedChildrenAges != null && !requestedChildrenAges.isEmpty())
-                || !intent.childrenAges().isEmpty());
+                || !intent.childrenAges().isEmpty()
+                || intent.extraBed() != null);
         LocalDate checkIn = null;
         LocalDate checkOut = null;
         Integer adults = null;
         List<Integer> childrenAges = List.of();
+        boolean extraBed = false;
 
         if (availabilityTurn || datedInformationTurn) {
             LocalDate candidateCheckIn = firstNonNull(requestedCheckIn, intent.checkIn(),
@@ -80,14 +82,17 @@ public final class ConversationContextService {
                         ? intent.childrenAges()
                         : propertyChanged || previous == null ? List.of() : previous.childrenAges();
             }
+            extraBed = intent.extraBed() != null
+                    ? intent.extraBed()
+                    : previous != null && !propertyChanged && previous.extraBed();
         }
 
         LanguageCode languageCode = "es".equalsIgnoreCase(language.getLanguage())
                 ? LanguageCode.ES : LanguageCode.EN;
         Instant createdAt = previous == null ? now : previous.createdAt();
         ConversationSession updated = new ConversationSession(
-                sessionId, accommodation, checkIn, checkOut, adults, childrenAges, languageCode,
-                createdAt, now, retentionPolicy.expirationFrom(now));
+                sessionId, accommodation, checkIn, checkOut, adults, childrenAges, extraBed,
+                languageCode, createdAt, now, retentionPolicy.expirationFrom(now));
         conversationHistory.save(updated);
         return updated;
     }

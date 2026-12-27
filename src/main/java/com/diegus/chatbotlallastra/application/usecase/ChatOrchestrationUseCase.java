@@ -117,7 +117,7 @@ public final class ChatOrchestrationUseCase {
                     context.accommodation(), context.childrenAges(), language);
             case MIXED -> mixedQuestionUseCase.answer(message, context.accommodation(),
                     context.arrivalDate(), context.departureDate(), context.adults(),
-                    context.childrenAges(), language);
+                    context.childrenAges(), context.extraBed(), language);
             case CONVERSATIONAL -> knowledgeUseCase.answerConversational(message, language);
             case UNCLEAR -> clarification(language);
             case OUT_OF_SCOPE -> outOfScope(language);
@@ -137,7 +137,7 @@ public final class ChatOrchestrationUseCase {
         }
         return knowledgeUseCase.answer(
                 message, context.accommodation(), context.arrivalDate(), context.departureDate(),
-                context.adults(), context.childrenAges(), language);
+                context.adults(), context.childrenAges(), context.extraBed(), language);
     }
 
     private boolean shouldRenderPolicy(
@@ -233,10 +233,8 @@ public final class ChatOrchestrationUseCase {
     private String clarificationForPolicy(ReservationPolicyResult policy, Locale language) {
         if (policy.reasons().contains("UNKNOWN_ROOM")) {
             return isSpanish(language)
-                    ? "No reconozco esa habitación. Indícame si te refieres a Azul, Verde, Amarilla, Roja, Rosa, "
-                    + "Ducha, Hidro o al apartamento Golpeceri."
-                    : "I do not recognize that room. Please specify Azul, Verde, Amarilla, Roja, Rosa, Ducha, "
-                    + "Hidro, or the Golpeceri apartment.";
+                    ? "No reconozco esa habitación. Indícame si te refieres a Azul, Verde, Amarilla, Roja, Ducha o Hidro."
+                    : "I do not recognize that room. Please specify Azul, Verde, Amarilla, Roja, Ducha, or Hidro.";
         }
         return isSpanish(language)
                 ? "¿Puedes confirmar si te refieres al Hotel Rural o a los Apartamentos La Llastra de Garaña?"

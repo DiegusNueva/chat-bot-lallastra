@@ -30,10 +30,22 @@ public final class AnswerMixedQuestionUseCase {
             Integer adults,
             List<Integer> childrenAges,
             Locale language) {
+        return answer(question, accommodation, checkIn, checkOut, adults, childrenAges, null, language);
+    }
+
+    public GuestReply answer(
+            String question,
+            AccommodationId accommodation,
+            LocalDate checkIn,
+            LocalDate checkOut,
+            Integer adults,
+            List<Integer> childrenAges,
+            Boolean extraBed,
+            Locale language) {
         GuestReply knowledge = isPriceQuestion(question)
                 && hasPricingContext(checkIn, checkOut, adults, childrenAges)
                 ? knowledgeUseCase.answer(
-                question, accommodation, checkIn, checkOut, adults, childrenAges, language)
+                question, accommodation, checkIn, checkOut, adults, childrenAges, extraBed, language)
                 : knowledgeUseCase.answer(question, accommodation, language);
         GuestReply availability = availabilityUseCase.checkAvailability(
                 checkIn, checkOut, adults, accommodation, childrenAges, language);
@@ -60,6 +72,10 @@ public final class AnswerMixedQuestionUseCase {
                 || normalized.contains("rate")
                 || normalized.contains("cost")
                 || normalized.contains("iva")
-                || normalized.contains("vat");
+                || normalized.contains("vat")
+                || normalized.contains("cama supletoria")
+                || normalized.contains("extra bed")
+                || normalized.contains("estancia")
+                || normalized.contains("stay");
     }
 }

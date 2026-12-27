@@ -172,8 +172,7 @@ class AnswerKnowledgeQuestionUseCaseTest {
                                 new RoomConfiguration("MISTER_PLAN", "TRIPLE", 2, 120, 3, true)),
                         List.of(
                                 new ReservationChannelPolicy(ReservationChannel.BOOKING, true, null),
-                                new ReservationChannelPolicy(ReservationChannel.MISTER_PLAN, true, null))),
-                new CatalogRoom(105, "Rosa", true, "Doble", false, List.of())));
+                                new ReservationChannelPolicy(ReservationChannel.MISTER_PLAN, true, null)))));
         when(catalog.findApartments(AccommodationId.HOTEL_RURAL)).thenReturn(List.of());
         useCase = new AnswerKnowledgeQuestionUseCase(searchPort, chatModel, fallbackService, catalog);
 

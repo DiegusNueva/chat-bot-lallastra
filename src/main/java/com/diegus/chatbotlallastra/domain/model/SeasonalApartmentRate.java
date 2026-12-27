@@ -5,12 +5,24 @@ import java.util.Objects;
 
 public record SeasonalApartmentRate(
         CatalogSeason season,
-        BigDecimal nightlyPrice) {
+        BigDecimal nightlyPrice,
+        BigDecimal extraBedSupplement) {
+    private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2);
+
+    public SeasonalApartmentRate(CatalogSeason season, BigDecimal nightlyPrice) {
+        this(season, nightlyPrice, ZERO);
+    }
+
     public SeasonalApartmentRate {
         Objects.requireNonNull(season, "season must not be null");
-        Objects.requireNonNull(nightlyPrice, "nightlyPrice must not be null");
-        if (nightlyPrice.signum() < 0) {
-            throw new IllegalArgumentException("nightlyPrice must not be negative");
+        requireNonNegative(nightlyPrice, "nightlyPrice");
+        requireNonNegative(extraBedSupplement, "extraBedSupplement");
+    }
+
+    private static void requireNonNegative(BigDecimal value, String name) {
+        Objects.requireNonNull(value, name + " must not be null");
+        if (value.signum() < 0) {
+            throw new IllegalArgumentException(name + " must not be negative");
         }
     }
 }

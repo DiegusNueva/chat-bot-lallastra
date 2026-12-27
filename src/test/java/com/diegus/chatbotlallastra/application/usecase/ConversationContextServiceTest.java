@@ -98,7 +98,8 @@ class ConversationContextServiceTest {
                 LocalDate.of(2027, 8, 10),
                 LocalDate.of(2027, 8, 24),
                 null,
-                List.of());
+                List.of(),
+                true);
 
         ConversationSession updated = service.updateContext(
                 id, intent, null, null, null, null, List.of(), java.util.Locale.ENGLISH);
@@ -106,6 +107,7 @@ class ConversationContextServiceTest {
         assertThat(updated.accommodation()).isEqualTo(AccommodationId.APARTAMENTOS);
         assertThat(updated.arrivalDate()).isEqualTo(LocalDate.of(2027, 8, 10));
         assertThat(updated.departureDate()).isEqualTo(LocalDate.of(2027, 8, 24));
+        assertThat(updated.extraBed()).isTrue();
     }
 
     private GuestIntent intent(GuestIntent.Type type) {

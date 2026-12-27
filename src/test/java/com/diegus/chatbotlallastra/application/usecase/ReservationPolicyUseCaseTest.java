@@ -43,17 +43,19 @@ class ReservationPolicyUseCaseTest {
     }
 
     @Test
-    void routesHidroToDirectContactAndBlocksRosaAndGolpeceri() {
+    void routesHidroToDirectContactAndTreatsRetiredUnitsAsUnknown() {
         var hidro = useCase.evaluate(request("¿Puedo reservar Hidro?", AccommodationId.HOTEL_RURAL))
                 .orElseThrow();
-        var rosa = useCase.evaluate(request("¿Cómo reservo Rosa?", AccommodationId.HOTEL_RURAL))
+        var rosa = useCase.evaluate(request("¿Cómo reservo la Rosa?", AccommodationId.HOTEL_RURAL))
                 .orElseThrow();
         var golpeceri = useCase.evaluate(request("¿Está disponible Golpeceri?", AccommodationId.APARTAMENTOS))
                 .orElseThrow();
 
         assertThat(hidro.outcome()).isEqualTo(ReservationPolicyOutcome.DIRECT_CONTACT);
-        assertThat(rosa.outcome()).isEqualTo(ReservationPolicyOutcome.NOT_RESERVABLE);
-        assertThat(golpeceri.outcome()).isEqualTo(ReservationPolicyOutcome.NOT_RESERVABLE);
+        assertThat(rosa.outcome()).isEqualTo(ReservationPolicyOutcome.NEEDS_CLARIFICATION);
+        assertThat(rosa.reasons()).contains("UNKNOWN_ROOM");
+        assertThat(golpeceri.outcome()).isEqualTo(ReservationPolicyOutcome.NEEDS_CLARIFICATION);
+        assertThat(golpeceri.reasons()).contains("UNKNOWN_ROOM");
     }
 
     @Test
@@ -71,7 +73,7 @@ class ReservationPolicyUseCaseTest {
         var unknown = useCase.evaluate(request(
                 "Quiero reservar la Turquesa", AccommodationId.HOTEL_RURAL)).orElseThrow();
         var conflict = useCase.evaluate(request(
-                "Quiero reservar Golpeceri", AccommodationId.HOTEL_RURAL)).orElseThrow();
+                "Quiero reservar la Azul", AccommodationId.APARTAMENTOS)).orElseThrow();
 
         assertThat(unknown.outcome()).isEqualTo(ReservationPolicyOutcome.NEEDS_CLARIFICATION);
         assertThat(unknown.reasons()).contains("UNKNOWN_ROOM");

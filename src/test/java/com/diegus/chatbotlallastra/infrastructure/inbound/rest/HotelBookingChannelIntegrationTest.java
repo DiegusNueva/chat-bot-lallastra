@@ -108,16 +108,19 @@ class HotelBookingChannelIntegrationTest {
     }
 
     @Test
-    void rosaAndGolpeceriAreTerminalNoRouteOutcomes() throws Exception {
+    void retiredUnitsAreNotExposedAsCatalogOrReservationRoutes() throws Exception {
         api.perform(post("/api/v1/chat")
                         .header("Accept-Language", "es")
                         .contentType("application/json")
                         .content(request("¿Cómo reservo la Rosa?", "hotel-rural")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString(
-                        "ningún otro canal")))
+                        "No reconozco esa habitación")))
                 .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.not(
-                        org.hamcrest.Matchers.containsString("+34 900 000 000"))));
+                        org.hamcrest.Matchers.anyOf(
+                                org.hamcrest.Matchers.containsString("Rosa"),
+                                org.hamcrest.Matchers.containsString("Golpeceri"),
+                                org.hamcrest.Matchers.containsString("+34 900 000 000")))));
 
         api.perform(post("/api/v1/chat")
                         .header("Accept-Language", "es")
@@ -125,9 +128,12 @@ class HotelBookingChannelIntegrationTest {
                         .content(request("¿Está disponible Golpeceri?", "apartamentos")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString(
-                        "ningún otro canal")))
+                        "No reconozco esa habitación")))
                 .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.not(
-                        org.hamcrest.Matchers.containsString("booking.example"))));
+                        org.hamcrest.Matchers.anyOf(
+                                org.hamcrest.Matchers.containsString("Rosa"),
+                                org.hamcrest.Matchers.containsString("Golpeceri"),
+                                org.hamcrest.Matchers.containsString("booking.example")))));
     }
 
     @Test
@@ -147,7 +153,27 @@ class HotelBookingChannelIntegrationTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString(
-                        "ningún otro canal")))
+                        "No reconozco esa habitación")))
+                .andExpect(jsonPath("$.confirmationRequired").value(false));
+
+        api.perform(post("/api/v1/chat")
+                        .header("Accept-Language", "es")
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "sessionId": "11111111-2222-4333-8444-555555555555",
+                                  "message": "¿Está disponible Golpeceri?",
+                                  "accommodation": "apartamentos",
+                                  "checkIn": "2027-08-10",
+                                  "checkOut": "2027-08-12",
+                                  "adults": 2
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString(
+                        "No reconozco esa habitación")))
+                .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("Golpeceri"))))
                 .andExpect(jsonPath("$.confirmationRequired").value(false));
 
         api.perform(post("/api/v1/chat")

@@ -7,7 +7,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
@@ -24,7 +27,7 @@ class SpringAiIntentClassificationAdapterTest {
         ChatModelPort model = mock(ChatModelPort.class);
         when(model.generateStructured(anyString(), any())).thenReturn("""
                 {"type":"MIXED","accommodation":"APARTAMENTOS","checkIn":"2027-07-10",
-                 "checkOut":"2027-07-12","adults":2,"childrenAges":[4,8]}
+                 "checkOut":"2027-07-12","adults":2,"childrenAges":[4,8],"extraBed":true}
                 """);
 
         GuestIntent intent = adapter(model).classify("Availability and breakfast?", Locale.ENGLISH);
@@ -35,6 +38,7 @@ class SpringAiIntentClassificationAdapterTest {
         assertThat(intent.checkOut()).isEqualTo(LocalDate.parse("2027-07-12"));
         assertThat(intent.adults()).isEqualTo(2);
         assertThat(intent.childrenAges()).containsExactly(4, 8);
+        assertThat(intent.extraBed()).isTrue();
     }
 
     @Test
@@ -83,6 +87,28 @@ class SpringAiIntentClassificationAdapterTest {
         assertThat(intent.accommodation()).isEqualTo(AccommodationId.APARTAMENTOS);
         assertThat(intent.checkIn()).isEqualTo(LocalDate.of(2027, 8, 10));
         assertThat(intent.checkOut()).isEqualTo(LocalDate.of(2027, 8, 24));
+        verifyNoInteractions(model);
+    }
+
+    @Test
+    void infersTheNextYearAndTwoAdultsForAnExtraBedStayWithoutAnExplicitYear() {
+        ChatModelPort model = mock(ChatModelPort.class);
+        SpringAiIntentClassificationAdapter adapter = new SpringAiIntentClassificationAdapter(
+                model,
+                new ObjectMapper(),
+                Duration.ofSeconds(1),
+                Clock.fixed(Instant.parse("2026-12-27T12:00:00Z"), ZoneOffset.UTC));
+
+        GuestIntent intent = adapter.classify(
+                "Queremos ir a un apartamento mi mujer y yo del 3 de agosto al 17 con una cama supletoria",
+                Locale.forLanguageTag("es"));
+
+        assertThat(intent.type()).isEqualTo(GuestIntent.Type.INFORMATION);
+        assertThat(intent.accommodation()).isEqualTo(AccommodationId.APARTAMENTOS);
+        assertThat(intent.checkIn()).isEqualTo(LocalDate.of(2027, 8, 3));
+        assertThat(intent.checkOut()).isEqualTo(LocalDate.of(2027, 8, 17));
+        assertThat(intent.adults()).isEqualTo(2);
+        assertThat(intent.extraBed()).isTrue();
         verifyNoInteractions(model);
     }
 
