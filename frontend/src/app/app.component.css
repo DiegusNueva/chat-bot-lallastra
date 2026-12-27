@@ -190,7 +190,7 @@ select {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  margin-top: auto;
+  margin-top: clamp(0.75rem, 2vh, 1.25rem);
   padding-top: 1.25rem;
   border-top: 1px solid #b9c5bd;
   color: #52615b;
