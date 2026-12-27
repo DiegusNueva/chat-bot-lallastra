@@ -1,7 +1,7 @@
 <div class="page-shell">
   <header class="hero">
     <div>
-      <p class="eyebrow">LA LLASTRA</p>
+      <img class="brand-logo" src="logo-lallastra.png" alt="La Llastra" />
       <h1>{{ state.uiText().title }}</h1>
       <p class="subtitle">{{ state.uiText().subtitle }}</p>
     </div>
@@ -136,4 +136,19 @@
       <span aria-hidden="true">↑</span>
     </button>
   }
+
+  <footer class="site-footer">
+    <p>{{ state.uiText().rightsReserved }}</p>
+    <p>
+      {{ state.uiText().madeBy }}
+      <a
+        href="https://www.linkedin.com/in/dalonmol/"
+        target="_blank"
+        rel="noopener noreferrer"
+        [attr.aria-label]="state.uiText().developerLinkLabel"
+      >
+        {{ state.uiText().developerName }}
+      </a>
+    </p>
+  </footer>
 </div>

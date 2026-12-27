@@ -3,6 +3,9 @@
 }
 
 .page-shell {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
   width: min(100% - 2rem, 940px);
   margin: 0 auto;
   padding: 2rem 0 3rem;
@@ -16,12 +19,15 @@
   margin-bottom: 1.5rem;
 }
 
-.eyebrow {
-  margin: 0 0 0.35rem;
-  color: #947044;
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.18em;
+.brand-logo {
+  display: block;
+  width: min(100%, 17rem);
+  height: auto;
+  margin-bottom: 1rem;
+  border: 1px solid #dfe6e1;
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 0.3rem 0.8rem #25362e1c;
 }
 
 h1 {
@@ -180,6 +186,28 @@ select {
   margin-top: 1rem;
 }
 
+.site-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: auto;
+  padding-top: 1.25rem;
+  border-top: 1px solid #b9c5bd;
+  color: #52615b;
+  font-size: 0.9rem;
+}
+
+.site-footer p {
+  margin: 0;
+}
+
+.site-footer a {
+  color: #356b58;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
 form {
   display: flex;
   align-items: flex-end;
@@ -292,8 +320,17 @@ button:disabled {
     flex-direction: column;
   }
 
+  .brand-logo {
+    width: min(100%, 15rem);
+  }
+
   .message {
     max-width: 95%;
+  }
+
+  .site-footer {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .send-button {

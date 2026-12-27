@@ -32,6 +32,10 @@ export const UI_TEXT = {
     guest: 'Tú',
     assistant: 'La Llastra',
     scrollToTop: 'Volver al comienzo',
+    rightsReserved: 'Todos los derechos reservados.',
+    madeBy: 'Realizado por',
+    developerName: 'Diego Alonso Molina',
+    developerLinkLabel: 'Perfil de LinkedIn de Diego Alonso Molina',
   },
   en: {
     title: 'La Llastra assistant',
@@ -62,6 +66,10 @@ export const UI_TEXT = {
     guest: 'You',
     assistant: 'La Llastra',
     scrollToTop: 'Back to top',
+    rightsReserved: 'All rights reserved.',
+    madeBy: 'Created by',
+    developerName: 'Diego Alonso Molina',
+    developerLinkLabel: 'Diego Alonso Molina on LinkedIn',
   },
 } as const;
 

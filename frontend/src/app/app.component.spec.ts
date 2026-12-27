@@ -26,6 +26,19 @@ describe('AppComponent', () => {
     );
   });
 
+  it('renders the accessible brand logo and LinkedIn credit in the footer', () => {
+    const element = fixture.nativeElement as HTMLElement;
+    const logo = element.querySelector('img.brand-logo');
+    const developerLink = element.querySelector('.site-footer a');
+
+    expect(logo?.getAttribute('src')).toBe('logo-lallastra.png');
+    expect(logo?.getAttribute('alt')).toBe('La Llastra');
+    expect(developerLink?.textContent).toContain('Diego Alonso Molina');
+    expect(developerLink?.getAttribute('href')).toBe('https://www.linkedin.com/in/dalonmol/');
+    expect(developerLink?.getAttribute('target')).toBe('_blank');
+    expect(developerLink?.getAttribute('rel')).toContain('noopener');
+  });
+
   it('sends on Enter and keeps Shift+Enter available for new lines', () => {
     const component = fixture.componentInstance;
     const send = vi.spyOn(component.state, 'send').mockImplementation(() => undefined);
