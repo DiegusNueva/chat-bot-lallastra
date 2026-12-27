@@ -168,7 +168,7 @@ jobs:
             printf 'SPRING_PROFILES_ACTIVE=%s\n' prod
             printf 'AI_CHAT_PROVIDER=%s\n' "${AI_CHAT_PROVIDER:-openai}"
             printf 'AI_EMBEDDING_PROVIDER=%s\n' "${AI_EMBEDDING_PROVIDER:-openai}"
-            printf 'OPENAI_BASE_URL=%s\n' "${OPENAI_BASE_URL:-https://api.openai.com}"
+            printf 'OPENAI_BASE_URL=%s\n' "${OPENAI_BASE_URL:-https://api.openai.com/v1}"
             printf 'OPENAI_CHAT_MODEL=%s\n' "${OPENAI_CHAT_MODEL:-gpt-4o-mini}"
             printf 'OPENAI_EMBEDDING_MODEL=%s\n' "${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}"
             printf 'MISTERPLAN_MCP_ENABLED=%s\n' "${MISTERPLAN_MCP_ENABLED:-false}"

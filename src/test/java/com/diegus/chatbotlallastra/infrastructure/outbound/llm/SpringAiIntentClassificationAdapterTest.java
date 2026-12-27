@@ -60,6 +60,18 @@ class SpringAiIntentClassificationAdapterTest {
     }
 
     @Test
+    void routesStaticPriceQuestionsToInformationWithoutCallingTheModel() {
+        ChatModelPort model = mock(ChatModelPort.class);
+
+        GuestIntent intent = adapter(model).classify(
+                "Quiero saber los precios en temporada alta del hotel", Locale.forLanguageTag("es"));
+
+        assertThat(intent.type()).isEqualTo(GuestIntent.Type.INFORMATION);
+        assertThat(intent.accommodation()).isEqualTo(AccommodationId.HOTEL_RURAL);
+        verifyNoInteractions(model);
+    }
+
+    @Test
     void malformedOrUnknownModelOutputRequestsClarificationInsteadOfRouting() {
         ChatModelPort model = mock(ChatModelPort.class);
         when(model.generateStructured(anyString(), any())).thenReturn("""

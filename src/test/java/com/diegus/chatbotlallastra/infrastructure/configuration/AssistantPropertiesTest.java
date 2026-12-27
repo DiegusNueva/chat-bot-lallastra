@@ -48,6 +48,8 @@ class AssistantPropertiesTest {
                             .isEqualTo("gpt-4o-mini");
                     assertThat(context.getEnvironment().getProperty("spring.ai.openai.embedding.model"))
                             .isEqualTo("text-embedding-3-small");
+                    assertThat(context.getEnvironment().getProperty("spring.ai.openai.base-url"))
+                            .isEqualTo("https://api.openai.com/v1");
                 });
 
         contextRunner
