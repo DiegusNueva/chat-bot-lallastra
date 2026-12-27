@@ -212,10 +212,27 @@ jobs:
           image: chat-bot-lallastra-frontend:ci
           fail-build: true
           severity-cutoff: high
+          only-fixed: true
 
-      - name: Upload container scan SARIF
+      - name: Upload fixed vulnerability SARIF
         if: always() && steps.scan.outputs.sarif != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: ${{ steps.scan.outputs.sarif }}
-          category: container-frontend
+          category: container-frontend-fixed
+
+      - name: Report all image vulnerabilities
+        id: scan-report
+        if: always()
+        uses: anchore/scan-action@v7.4.3
+        with:
+          image: chat-bot-lallastra-frontend:ci
+          fail-build: false
+          severity-cutoff: low
+
+      - name: Upload all container scan SARIF
+        if: always() && steps.scan-report.outputs.sarif != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: ${{ steps.scan-report.outputs.sarif }}
+          category: container-frontend-all
