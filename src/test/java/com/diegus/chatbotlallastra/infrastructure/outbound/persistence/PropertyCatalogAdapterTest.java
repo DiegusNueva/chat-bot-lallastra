@@ -10,6 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
@@ -79,6 +80,30 @@ class PropertyCatalogAdapterTest {
 
         assertThat(new PropertyCatalogJdbcAdapter(jdbcTemplate)
                 .findApartments(AccommodationId.HOTEL_RURAL)).isEmpty();
+    }
+
+    @Test
+    void mapsConfiguredSeasonBoundaries() {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        when(jdbcTemplate.query(
+                org.mockito.ArgumentMatchers.contains("temporada_catalogo"),
+                org.mockito.ArgumentMatchers.<RowMapper<Object>>any()))
+                .thenAnswer(invocation -> {
+                    RowMapper<?> mapper = invocation.getArgument(1);
+                    ResultSet resultSet = mock(ResultSet.class);
+                    when(resultSet.getString("nombre")).thenReturn("ESPECIAL");
+                    when(resultSet.getInt("inicio_mes")).thenReturn(7);
+                    when(resultSet.getInt("inicio_dia")).thenReturn(15);
+                    when(resultSet.getInt("fin_mes")).thenReturn(8);
+                    when(resultSet.getInt("fin_dia")).thenReturn(31);
+                    return List.of(mapper.mapRow(resultSet, 0));
+                });
+
+        PropertyCatalogJdbcAdapter adapter = new PropertyCatalogJdbcAdapter(jdbcTemplate);
+
+        assertThat(adapter.findSeason(LocalDate.of(2027, 7, 15))).contains(CatalogSeason.ESPECIAL);
+        assertThat(adapter.findSeason(LocalDate.of(2027, 8, 31))).contains(CatalogSeason.ESPECIAL);
+        assertThat(adapter.findSeason(LocalDate.of(2027, 9, 1))).isEmpty();
     }
 
     private static Object mapRoomRow(

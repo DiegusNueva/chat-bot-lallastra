@@ -8,6 +8,7 @@ import com.diegus.chatbotlallastra.application.usecase.CheckAvailabilityUseCase;
 import com.diegus.chatbotlallastra.application.usecase.ContactFallbackService;
 import com.diegus.chatbotlallastra.application.usecase.ConversationContextService;
 import com.diegus.chatbotlallastra.application.usecase.LocalizedGuestReplyService;
+import com.diegus.chatbotlallastra.application.usecase.PriceCalculationUseCase;
 import com.diegus.chatbotlallastra.application.usecase.ReservationPolicyUseCase;
 import com.diegus.chatbotlallastra.domain.port.out.ChatModelPort;
 import com.diegus.chatbotlallastra.domain.port.out.BookingRedirectionPort;
@@ -24,9 +25,17 @@ public class GuestAssistantConfiguration {
             KnowledgeSearchPort knowledgeSearchPort,
             ChatModelPort chatModelPort,
             ContactFallbackService contactFallbackService,
-            PropertyCatalogPort propertyCatalogPort) {
+            PropertyCatalogPort propertyCatalogPort,
+            PriceCalculationUseCase priceCalculationUseCase) {
         return new AnswerKnowledgeQuestionUseCase(knowledgeSearchPort, chatModelPort, contactFallbackService,
-                propertyCatalogPort);
+                propertyCatalogPort, priceCalculationUseCase);
+    }
+
+    @Bean
+    PriceCalculationUseCase priceCalculationUseCase(
+            PropertyCatalogPort propertyCatalogPort,
+            AssistantProperties properties) {
+        return new PriceCalculationUseCase(propertyCatalogPort, properties.pricing().vatRate());
     }
 
     @Bean

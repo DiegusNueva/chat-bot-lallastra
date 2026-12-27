@@ -31,6 +31,7 @@ class AssistantPropertiesTest {
             AssistantProperties properties = context.getBean(AssistantProperties.class);
             assertThat(properties.ai().chatProvider()).isEqualTo("ollama");
             assertThat(properties.ai().embeddingProvider()).isEqualTo("ollama");
+            assertThat(properties.pricing().vatRate()).isEqualByComparingTo("0.10");
             assertThat(context.getEnvironment().getProperty("spring.ai.ollama.chat.model"))
                     .isEqualTo("llama3.1");
             assertThat(context.getEnvironment().getProperty("spring.ai.ollama.embedding.model"))

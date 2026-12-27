@@ -72,6 +72,25 @@ class SpringAiIntentClassificationAdapterTest {
     }
 
     @Test
+    void keepsDatesOnDatedPriceQuestionsAndLetsTheModelClassifyThem() {
+        ChatModelPort model = mock(ChatModelPort.class);
+        when(model.generateStructured(anyString(), any())).thenReturn("""
+                {"type":"INFORMATION","accommodation":"APARTAMENTOS","checkIn":"2027-08-10",
+                 "checkOut":"2027-08-24","adults":null,"childrenAges":[]}
+                """);
+
+        GuestIntent intent = adapter(model).classify(
+                "Quiero saber el precio de La Aldea del 10 al 24 de agosto de 2027",
+                Locale.forLanguageTag("es"));
+
+        assertThat(intent.type()).isEqualTo(GuestIntent.Type.INFORMATION);
+        assertThat(intent.accommodation()).isEqualTo(AccommodationId.APARTAMENTOS);
+        assertThat(intent.checkIn()).isEqualTo(LocalDate.of(2027, 8, 10));
+        assertThat(intent.checkOut()).isEqualTo(LocalDate.of(2027, 8, 24));
+        verify(model).generateStructured(anyString(), any());
+    }
+
+    @Test
     void malformedOrUnknownModelOutputRequestsClarificationInsteadOfRouting() {
         ChatModelPort model = mock(ChatModelPort.class);
         when(model.generateStructured(anyString(), any())).thenReturn("""

@@ -3,6 +3,8 @@ package com.diegus.chatbotlallastra.infrastructure.configuration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
+import java.math.BigDecimal;
+
 @ConfigurationProperties(prefix = "assistant")
 public record AssistantProperties(
         int maxMessageLength,
@@ -11,7 +13,24 @@ public record AssistantProperties(
         Timeouts timeouts,
         PrivacyNotice privacyNotice,
         Knowledge knowledge,
-        Integrations integrations) {
+        Integrations integrations,
+        Pricing pricing) {
+
+    @ConstructorBinding
+    public AssistantProperties {
+    }
+
+    public AssistantProperties(
+            int maxMessageLength,
+            String corsAllowedOrigins,
+            Ai ai,
+            Timeouts timeouts,
+            PrivacyNotice privacyNotice,
+            Knowledge knowledge,
+            Integrations integrations) {
+        this(maxMessageLength, corsAllowedOrigins, ai, timeouts, privacyNotice, knowledge,
+                integrations, new Pricing(new BigDecimal("0.10")));
+    }
 
     public record Ai(String chatProvider, String embeddingProvider) {
     }
@@ -54,5 +73,8 @@ public record AssistantProperties(
     }
 
     public record Apify(String apiToken, String actorId, String baseUrl, boolean enabled) {
+    }
+
+    public record Pricing(BigDecimal vatRate) {
     }
 }

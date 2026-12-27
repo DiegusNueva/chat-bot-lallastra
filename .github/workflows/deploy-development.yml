@@ -127,6 +127,7 @@ jobs:
           MCP_TIMEOUT_MS: ${{ vars.MCP_TIMEOUT_MS }}
           CHAT_TIMEOUT_MS: ${{ vars.CHAT_TIMEOUT_MS }}
           CHAT_MAX_MESSAGE_LENGTH: ${{ vars.CHAT_MAX_MESSAGE_LENGTH }}
+          PRICING_VAT_RATE: ${{ vars.PRICING_VAT_RATE }}
           CORS_ALLOWED_ORIGINS: ${{ vars.CORS_ALLOWED_ORIGINS }}
           HOTEL_WEBSITE_URL: ${{ vars.HOTEL_WEBSITE_URL }}
           APARTMENTS_WEBSITE_URL: ${{ vars.APARTMENTS_WEBSITE_URL }}
@@ -187,6 +188,7 @@ jobs:
             printf 'MCP_TIMEOUT_MS=%s\n' "${MCP_TIMEOUT_MS:-5000}"
             printf 'CHAT_TIMEOUT_MS=%s\n' "${CHAT_TIMEOUT_MS:-20000}"
             printf 'CHAT_MAX_MESSAGE_LENGTH=%s\n' "${CHAT_MAX_MESSAGE_LENGTH:-4000}"
+            printf 'PRICING_VAT_RATE=%s\n' "${PRICING_VAT_RATE:-0.10}"
             printf 'CORS_ALLOWED_ORIGINS=%s\n' "${CORS_ALLOWED_ORIGINS:-}"
             printf 'HOTEL_WEBSITE_URL=%s\n' "${HOTEL_WEBSITE_URL:-}"
             printf 'APARTMENTS_WEBSITE_URL=%s\n' "${APARTMENTS_WEBSITE_URL:-}"

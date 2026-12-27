@@ -89,6 +89,25 @@ class ConversationContextServiceTest {
         verify(history).save(fresh);
     }
 
+    @Test
+    void retainsDatesAndOccupancyForDatedInformationQuestions() {
+        UUID id = UUID.randomUUID();
+        GuestIntent intent = new GuestIntent(
+                GuestIntent.Type.INFORMATION,
+                AccommodationId.APARTAMENTOS,
+                LocalDate.of(2027, 8, 10),
+                LocalDate.of(2027, 8, 24),
+                null,
+                List.of());
+
+        ConversationSession updated = service.updateContext(
+                id, intent, null, null, null, null, List.of(), java.util.Locale.ENGLISH);
+
+        assertThat(updated.accommodation()).isEqualTo(AccommodationId.APARTAMENTOS);
+        assertThat(updated.arrivalDate()).isEqualTo(LocalDate.of(2027, 8, 10));
+        assertThat(updated.departureDate()).isEqualTo(LocalDate.of(2027, 8, 24));
+    }
+
     private GuestIntent intent(GuestIntent.Type type) {
         return new GuestIntent(type, null, null, null, null, List.of());
     }

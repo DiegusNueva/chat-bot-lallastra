@@ -14,6 +14,8 @@ import com.diegus.chatbotlallastra.domain.port.out.PropertyCatalogPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
+import java.time.MonthDay;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -135,6 +137,34 @@ public final class PropertyCatalogJdbcAdapter implements PropertyCatalogPort {
                 .toList();
     }
 
+    @Override
+    public Optional<CatalogSeason> findSeason(LocalDate date) {
+        if (date == null) {
+            return Optional.empty();
+        }
+        MonthDay target = MonthDay.from(date);
+        return jdbcTemplate.query("""
+                SELECT nombre, inicio_mes, inicio_dia, fin_mes, fin_dia
+                FROM temporada_catalogo
+                WHERE inicio_mes IS NOT NULL
+                ORDER BY nombre
+                """, (rs, rowNum) -> new SeasonRow(
+                CatalogSeason.valueOf(rs.getString("nombre")),
+                MonthDay.of(rs.getInt("inicio_mes"), rs.getInt("inicio_dia")),
+                MonthDay.of(rs.getInt("fin_mes"), rs.getInt("fin_dia"))))
+                .stream()
+                .filter(season -> contains(season.start(), season.end(), target))
+                .map(SeasonRow::season)
+                .findFirst();
+    }
+
+    private boolean contains(MonthDay start, MonthDay end, MonthDay target) {
+        if (!start.isAfter(end)) {
+            return !target.isBefore(start) && !target.isAfter(end);
+        }
+        return !target.isBefore(start) || !target.isAfter(end);
+    }
+
     private Map<Integer, List<RoomConfiguration>> loadRoomConfigurations() {
         return jdbcTemplate.query("""
                 SELECT habitacion_id, contexto, modalidad, numero_camas, ancho_cama_cm,
@@ -224,5 +254,8 @@ public final class PropertyCatalogJdbcAdapter implements PropertyCatalogPort {
     }
 
     private record ChannelPolicyRow(int unitId, ReservationChannelPolicy policy) {
+    }
+
+    private record SeasonRow(CatalogSeason season, MonthDay start, MonthDay end) {
     }
 }

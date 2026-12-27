@@ -27,7 +27,7 @@ public record GuestIntent(
         if (adults != null && adults < 1) {
             adults = null;
         }
-        if (type != Type.AVAILABILITY && type != Type.MIXED) {
+        if (type != Type.INFORMATION && type != Type.AVAILABILITY && type != Type.MIXED) {
             checkIn = null;
             checkOut = null;
             adults = null;

@@ -16,12 +16,14 @@ import com.diegus.chatbotlallastra.domain.port.out.ChatModelPort;
 import com.diegus.chatbotlallastra.domain.port.out.KnowledgeSearchPort;
 import com.diegus.chatbotlallastra.domain.port.out.PropertyCatalogPort;
 
+import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.time.LocalDate;
 import java.text.Normalizer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -31,12 +33,13 @@ public final class AnswerKnowledgeQuestionUseCase {
     private final ChatModelPort chatModel;
     private final ContactFallbackService fallbackService;
     private final PropertyCatalogPort propertyCatalog;
+    private final PriceCalculationUseCase priceCalculation;
 
     public AnswerKnowledgeQuestionUseCase(
             KnowledgeSearchPort knowledgeSearch,
             ChatModelPort chatModel,
             ContactFallbackService fallbackService) {
-        this(knowledgeSearch, chatModel, fallbackService, null);
+        this(knowledgeSearch, chatModel, fallbackService, null, null);
     }
 
     public AnswerKnowledgeQuestionUseCase(
@@ -44,16 +47,46 @@ public final class AnswerKnowledgeQuestionUseCase {
             ChatModelPort chatModel,
             ContactFallbackService fallbackService,
             PropertyCatalogPort propertyCatalog) {
+        this(knowledgeSearch, chatModel, fallbackService, propertyCatalog,
+                propertyCatalog == null ? null : new PriceCalculationUseCase(
+                        propertyCatalog, new BigDecimal("0.10")));
+    }
+
+    public AnswerKnowledgeQuestionUseCase(
+            KnowledgeSearchPort knowledgeSearch,
+            ChatModelPort chatModel,
+            ContactFallbackService fallbackService,
+            PropertyCatalogPort propertyCatalog,
+            PriceCalculationUseCase priceCalculation) {
         this.knowledgeSearch = Objects.requireNonNull(knowledgeSearch);
         this.chatModel = Objects.requireNonNull(chatModel);
         this.fallbackService = Objects.requireNonNull(fallbackService);
         this.propertyCatalog = propertyCatalog;
+        this.priceCalculation = priceCalculation;
     }
 
     public GuestReply answer(String question, AccommodationId accommodation, Locale language) {
+        return answer(question, accommodation, null, null, null, List.of(), language);
+    }
+
+    public GuestReply answer(
+            String question,
+            AccommodationId accommodation,
+            LocalDate checkIn,
+            LocalDate checkOut,
+            Integer adults,
+            List<Integer> childrenAges,
+            Locale language) {
         Objects.requireNonNull(language, "language must not be null");
         if (question == null || question.isBlank()) {
             throw new IllegalArgumentException("Question must not be blank");
+        }
+        if (priceCalculation != null) {
+            var priceReply = priceCalculation.answer(
+                    question, accommodation, checkIn, checkOut, adults, childrenAges, language);
+            if (priceReply.isPresent()) {
+                return priceReply.orElseThrow();
+            }
         }
         if (accommodation == null) {
             return clarification(language);

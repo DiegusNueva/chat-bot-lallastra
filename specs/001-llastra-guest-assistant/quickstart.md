@@ -62,6 +62,7 @@ LLM_TIMEOUT_MS=15000
 RAG_TIMEOUT_MS=3000
 MCP_TIMEOUT_MS=5000
 CHAT_TIMEOUT_MS=20000
+PRICING_VAT_RATE=0.10
 ```
 
 The `local` profile defaults chat and embeddings to Ollama; use `AI_CHAT_PROVIDER=openai` and
@@ -109,7 +110,7 @@ false unless the Apify source is intentionally selected.
 | `BOOKING_MCP_URL`, `BOOKING_MCP_ENABLED`, `BOOKING_PROVIDER` | `APIFY_API_TOKEN`, `DATABASE_PASSWORD` |
 | `APIFY_BOOKING_ACTOR_ID`, `APIFY_BOOKING_BASE_URL`, `APIFY_ENABLED` |  |
 | `HOTEL_WEBSITE_URL`, `APARTMENTS_WEBSITE_URL`, `HOTEL_SITEMAP_URL`, `APARTMENTS_SITEMAP_URL` |  |
-| `CONNECT_TIMEOUT_MS`, `LLM_TIMEOUT_MS`, `RAG_TIMEOUT_MS`, `MCP_TIMEOUT_MS`, `CHAT_TIMEOUT_MS`, `CHAT_MAX_MESSAGE_LENGTH`, `CORS_ALLOWED_ORIGINS` |  |
+| `CONNECT_TIMEOUT_MS`, `LLM_TIMEOUT_MS`, `RAG_TIMEOUT_MS`, `MCP_TIMEOUT_MS`, `CHAT_TIMEOUT_MS`, `CHAT_MAX_MESSAGE_LENGTH`, `CORS_ALLOWED_ORIGINS`, `PRICING_VAT_RATE` |  |
 | `PRIVACY_NOTICE_TEXT`, `PRIVACY_NOTICE_VERSION`, `PRIVACY_NOTICE_URL`, `CONTACT_PHONE`, `WHATSAPP_NUMBER`, `CONTACT_EMAIL` | (Use restricted variables or secrets if values are private) |
 
 The following `application.yml` fragment is illustrative only; `${VAR:}` placeholders are
@@ -154,9 +155,10 @@ Plan credentials are needed for catalog questions.
 
 Verify that catalog-backed answers cite `property-catalog` and can report persisted
 accommodation details, room base rates, apartment nightly rates, and supplements separately.
-For a date-specific price query without a season mapping, the answer must show rates by season
-without choosing one. It must not report a room's static `disponible` value as stay-date
-availability or combine stored prices and supplements into a guest-specific total. Availability
+For a date-specific price query with a configured season mapping, the answer must calculate
+the number of nights and show the subtotal without VAT, the configured VAT amount, and the
+final total with VAT. If a date has no season mapping, the assistant must not invent a rate.
+It must not report a room's static `disponible` value as stay-date availability. Availability
 for requested dates still requires an enabled operational source; otherwise the assistant uses
 the configured safe fallback.
 

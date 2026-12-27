@@ -111,7 +111,7 @@ public final class ChatOrchestrationUseCase {
         }
 
         GuestReply reply = switch (intent.type()) {
-            case INFORMATION -> knowledgeUseCase.answer(message, context.accommodation(), language);
+            case INFORMATION -> answerInformation(message, context, language);
             case AVAILABILITY -> availabilityUseCase.checkAvailability(
                     context.arrivalDate(), context.departureDate(), context.adults(),
                     context.accommodation(), context.childrenAges(), language);
@@ -125,6 +125,19 @@ public final class ChatOrchestrationUseCase {
         return isBookingReservationRequest(message)
                 ? appendBookingNotice(reply, language)
                 : reply;
+    }
+
+    private GuestReply answerInformation(
+            String message,
+            ConversationSession context,
+            Locale language) {
+        if (context.arrivalDate() == null && context.departureDate() == null
+                && context.adults() == null && context.childrenAges().isEmpty()) {
+            return knowledgeUseCase.answer(message, context.accommodation(), language);
+        }
+        return knowledgeUseCase.answer(
+                message, context.accommodation(), context.arrivalDate(), context.departureDate(),
+                context.adults(), context.childrenAges(), language);
     }
 
     private boolean shouldRenderPolicy(
