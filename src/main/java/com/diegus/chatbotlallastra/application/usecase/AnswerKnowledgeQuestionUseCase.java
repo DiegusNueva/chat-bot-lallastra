@@ -177,7 +177,8 @@ public final class AnswerKnowledgeQuestionUseCase {
                 "transporte", "transport", "tren", "train", "alsa", "restaurante",
                 "restaurant", "comer", "eat", "cenar", "dinner", "bar", "playa", "beach",
                 "bufon", "cerca", "nearby", "recomend")
-                .anyMatch(normalized::contains);
+                .anyMatch(normalized::contains)
+                || isLateArrivalQuestion(normalized);
     }
 
     private List<KnowledgeDocument> catalogEvidence(
@@ -320,10 +321,7 @@ public final class AnswerKnowledgeQuestionUseCase {
                 || normalized.contains("check out")
                 || normalized.contains("llegada")
                 || normalized.contains("arrival")
-                || normalized.contains("after 20")
-                || normalized.contains("despues de las 20")
-                || normalized.contains("late arrival")
-                || normalized.contains("arrive late")
+                || isLateArrivalQuestion(normalized)
                 || normalized.contains("horario")
                 || normalized.contains("schedule")
                 || normalized.contains("servicio")
@@ -387,10 +385,7 @@ public final class AnswerKnowledgeQuestionUseCase {
                 || normalized.contains("check out")
                 || normalized.contains("llegada")
                 || normalized.contains("arrival")
-                || normalized.contains("after 20")
-                || normalized.contains("despues de las 20")
-                || normalized.contains("late arrival")
-                || normalized.contains("arrive late")
+                || isLateArrivalQuestion(normalized)
                 || normalized.contains("horario")
                 || normalized.contains("schedule");
         boolean service = normalized.contains("desayuno")
@@ -438,10 +433,7 @@ public final class AnswerKnowledgeQuestionUseCase {
             return fact.key().equals("minimum_stay_high_season");
         }
         if (schedule) {
-            if (normalized.contains("despues de las 20")
-                    || normalized.contains("after 20")
-                    || normalized.contains("tarde")
-                    || normalized.contains("late")) {
+            if (isLateArrivalQuestion(normalized)) {
                 return fact.key().equals("hotel_late_arrival");
             }
             if (normalized.contains("llave") || normalized.contains("key")
@@ -489,6 +481,17 @@ public final class AnswerKnowledgeQuestionUseCase {
             return fact.category() == com.diegus.chatbotlallastra.domain.model.GuestInformationCategory.POLICY;
         }
         return false;
+    }
+
+    private boolean isLateArrivalQuestion(String normalized) {
+        return normalized.contains("after 20")
+                || normalized.contains("despues de las 20")
+                || normalized.contains("late arrival")
+                || normalized.contains("arrive late")
+                || normalized.contains("llegar tarde")
+                || normalized.contains("llego tarde")
+                || normalized.contains("llegada tarde")
+                || normalized.contains("mas tarde");
     }
 
     private List<NearbyRecommendation> selectRecommendations(

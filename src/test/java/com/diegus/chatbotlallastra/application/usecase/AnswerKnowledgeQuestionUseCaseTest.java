@@ -400,6 +400,9 @@ class AnswerKnowledgeQuestionUseCaseTest {
         GuestReply lateArrival = useCase.answer(
                 "What happens if I arrive after 20:00 at the hotel?",
                 AccommodationId.HOTEL_RURAL, Locale.ENGLISH);
+        GuestReply lateArrivalSpanish = useCase.answer(
+                "¿Qué pasa si llego después de las 20:00 al hotel?",
+                AccommodationId.HOTEL_RURAL, Locale.forLanguageTag("es"));
         GuestReply parking = useCase.answer(
                 "¿Hay aparcamiento gratuito en los apartamentos?",
                 AccommodationId.APARTAMENTOS, Locale.forLanguageTag("es"));
@@ -413,10 +416,12 @@ class AnswerKnowledgeQuestionUseCaseTest {
         assertThat(apartmentSchedule.answer()).contains("17:00", "12:00");
         assertThat(lateArrival.answer()).contains("after 20:00", "not guaranteed")
                 .doesNotContainIgnoringCase("guaranteed availability");
+        assertThat(lateArrivalSpanish.answer()).contains("después de las 20:00", "no está garantizada");
         assertThat(parking.answer()).contains("aparcamiento gratuito anexo");
         assertThat(transport.answer()).contains("taxis", "narrow-gauge trains", "ALSA buses");
         assertThat(List.of(hotelBreakfast, apartmentBreakfast, hotelSchedule, apartmentSchedule,
-                lateArrival, parking, transport)).allSatisfy(reply -> assertThat(reply.grounded()).isTrue());
+                lateArrival, lateArrivalSpanish, parking, transport))
+                .allSatisfy(reply -> assertThat(reply.grounded()).isTrue());
         org.mockito.Mockito.verifyNoInteractions(chatModel, searchPort);
     }
 

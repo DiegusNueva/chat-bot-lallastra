@@ -43,6 +43,8 @@ public final class SpringAiIntentClassificationAdapter implements IntentClassifi
             "cancelacion", "cancellation", "importe", "minimum reservation",
             "desayuno", "breakfast", "entrada", "salida", "check in", "check out",
             "llegada", "arrival", "horario", "schedule", "llave", "key", "cajetin",
+            "despues de las 20", "after 20", "llegar tarde", "llego tarde",
+            "llegada tarde", "late arrival", "arrive late",
             "fibra", "fiber", "internet", "wifi", "aparcamiento", "parking",
             "servicio", "services", "service", "taxi", "transporte", "transport",
             "tren", "train", "alsa", "restaurante", "restaurant", "comer", "eat",
