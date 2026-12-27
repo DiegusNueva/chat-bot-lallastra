@@ -1,0 +1,140 @@
+openapi: 3.1.0
+info:
+  title: La Llastra Guest Assistant API
+  version: 2.0.0
+  description: >
+    Compatible guest-information release. The public route remains /api/v1/chat;
+    v2.0.0 adds grounded catalog facts without changing the request or response envelope.
+paths:
+  /api/v1/chat:
+    post:
+      summary: Send a guest message
+      operationId: sendChatMessage
+      parameters:
+        - name: Accept-Language
+          in: header
+          required: false
+          schema:
+            type: string
+            enum:
+              - es
+              - en
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatRequest'
+            examples:
+              hotelPets:
+                value:
+                  sessionId: 11111111-2222-4333-8444-555555555555
+                  message: "¿Se admiten mascotas en el hotel?"
+                  accommodation: hotel-rural
+      responses:
+        '200':
+          description: Grounded or safely degraded assistant response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatResponse'
+        '400':
+          description: Invalid request
+        '413':
+          description: Request exceeds the configured message limit
+        '429':
+          description: Request rate limited
+        '500':
+          description: Unexpected internal failure
+        '502':
+          description: External dependency failed without a safe alternative
+components:
+  schemas:
+    ChatRequest:
+      type: object
+      required:
+        - sessionId
+        - message
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        message:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        accommodation:
+          type: string
+          enum:
+            - hotel-rural
+            - apartamentos
+        checkIn:
+          type: string
+          format: date
+        checkOut:
+          type: string
+          format: date
+        adults:
+          type: integer
+          minimum: 1
+        childrenAges:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+    ChatResponse:
+      type: object
+      required:
+        - answer
+        - sources
+        - grounded
+        - fallback
+        - confirmationRequired
+        - privacyNotice
+      properties:
+        answer:
+          type: string
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/Source'
+        grounded:
+          type: boolean
+        fallback:
+          type: boolean
+        confirmationRequired:
+          type: boolean
+        privacyNotice:
+          $ref: '#/components/schemas/PrivacyNotice'
+    Source:
+      type: object
+      required:
+        - type
+        - label
+      properties:
+        type:
+          type: string
+          enum:
+            - web
+            - property-catalog
+            - mister-plan
+            - booking
+            - fallback
+        label:
+          type: string
+        reference:
+          type: string
+          nullable: true
+    PrivacyNotice:
+      type: object
+      required:
+        - text
+        - version
+        - url
+      properties:
+        text:
+          type: string
+        version:
+          type: string
+        url:
+          type: string

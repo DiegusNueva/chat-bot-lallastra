@@ -38,7 +38,16 @@ public final class SpringAiIntentClassificationAdapter implements IntentClassifi
             "cuanto cuesta", "cuanto cuestan", "price", "prices", "rate", "rates", "cost",
             "habitacion", "habitaciones", "room", "rooms", "temporada", "temporadas",
             "season", "seasons", "capacidad", "capacity", "cama", "camas", "bed", "beds",
-            "booking", "mister plan", "canal", "channel");
+            "booking", "mister plan", "canal", "channel",
+            "mascota", "mascotas", "pet", "pets", "estancia", "stay", "noches", "nights",
+            "cancelacion", "cancellation", "importe", "minimum reservation",
+            "desayuno", "breakfast", "entrada", "salida", "check in", "check out",
+            "llegada", "arrival", "horario", "schedule", "llave", "key", "cajetin",
+            "fibra", "fiber", "internet", "wifi", "aparcamiento", "parking",
+            "servicio", "services", "service", "taxi", "transporte", "transport",
+            "tren", "train", "alsa", "restaurante", "restaurant", "comer", "eat",
+            "cenar", "dinner", "bar", "playa", "beach", "bufones", "nearby",
+            "cerca", "recomendacion", "recommendation");
     private static final Set<String> MONTH_TERMS = Set.of(
             "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
             "agosto", "septiembre", "setiembre", "octubre", "noviembre", "diciembre",
@@ -85,7 +94,8 @@ public final class SpringAiIntentClassificationAdapter implements IntentClassifi
             YYYY-MM-DD values or null. adults must be an explicit positive integer or null.
             childrenAges must contain only explicitly stated non-negative ages, otherwise [].
             Use INFORMATION for accommodation facts such as prices, rates, seasons, room
-            configurations, capacity, services, policies, or reservation channels. Use AVAILABILITY
+            configurations, capacity, services, policies, schedules, transport, recommendations,
+            or reservation channels. Use AVAILABILITY
             only when the guest asks whether accommodation is available for specific dates or
             occupancy. Use MIXED only when both are requested.
             Use CONVERSATIONAL for greetings, farewells, thanks, or brief polite social exchanges
@@ -256,7 +266,8 @@ public final class SpringAiIntentClassificationAdapter implements IntentClassifi
 
     private boolean containsOperationalDateTerm(String normalized) {
         return normalized.matches(".*\\b(reserv\\p{L}*|booking|mister\\s+plan|disponib\\p{L}*|"
-                + "availability|available|book)\\b.*");
+                + "availability|book)\\b.*")
+                || normalized.matches(".*\\bavailable\\s+(?:for|on|between)\\b.*");
     }
 
     private Optional<DateRange> firstDateRange(String normalized) {
@@ -343,8 +354,13 @@ public final class SpringAiIntentClassificationAdapter implements IntentClassifi
         if (containsDateReference(normalized)) {
             return false;
         }
+        if (normalized.contains("minimum reservation")
+                || normalized.contains("importe minimo de reserva")) {
+            return true;
+        }
         return !normalized.matches(".*\\b(reserv\\p{L}*|booking|mister\\s+plan|disponib\\p{L}*|"
-                + "availability|available|book|fecha|date)\\b.*");
+                + "availability|book|fecha|date)\\b.*")
+                && !normalized.matches(".*\\bavailable\\s+(?:for|on|between)\\b.*");
     }
 
     private boolean containsDateReference(String normalized) {
@@ -356,6 +372,8 @@ public final class SpringAiIntentClassificationAdapter implements IntentClassifi
         String normalized = normalize(message);
         if (containsToken(normalized, "apartamento")
                 || containsToken(normalized, "apartamentos")
+                || containsToken(normalized, "apartment")
+                || containsToken(normalized, "apartments")
                 || containsToken(normalized, "golpeceri")
                 || containsToken(normalized, "la aldea")
                 || containsToken(normalized, "el corral")) {

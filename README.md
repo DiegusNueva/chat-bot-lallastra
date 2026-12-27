@@ -2,7 +2,7 @@
 
 An AI-powered customer service agent and API for **Hotel Rural La Llastra** and **Apartamentos La Llastra de Garaña**. The project aims to help guests get reliable answers, find relevant accommodation information, and interact with booking services through a conversational interface.
 
-> **Project status:** Development environment deployed on AWS EKS. The Spring Boot API and Angular chat client are built and deployed together behind Traefik.
+> **Project status:** v2.0.0 guest-information catalog implemented on `develop`. The development environment is deployed on AWS EKS; promotion to `main` remains gated by CI and deployment validation.
 
 ## What it will do
 
@@ -61,6 +61,15 @@ On macOS or Linux:
 
 The backend exposes the guest chat API on `/api/v1/chat`.
 
+### Guest information catalog v2.0.0
+
+The versioned PostgreSQL catalog provides grounded Spanish and English answers
+for minimum stays, pet rules, check-in/check-out, breakfast, late arrival,
+internet, parking, transport, restaurants, beaches and nearby attractions.
+Known answers are attributed as `property-catalog`; the public route remains
+`/api/v1/chat`. Hotel arrival after 20:00 is qualified as requiring contact
+with the establishment and is never presented as guaranteed.
+
 ### Run the frontend
 
 From `frontend/`:
@@ -80,6 +89,12 @@ The Angular development server runs on `http://localhost:4200` and proxies
 ```
 
 Use `./mvnw test` on macOS or Linux.
+
+Focused v2.0.0 checks can be run with:
+
+```powershell
+.\mvnw.cmd -Dtest=SpringAiIntentClassificationAdapterTest,AnswerKnowledgeQuestionUseCaseTest,PropertyCatalogAdapterTest,ChatControllerIntegrationTest test
+```
 
 ### GitHub Actions CI
 

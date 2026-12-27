@@ -5,6 +5,7 @@ import com.diegus.chatbotlallastra.domain.model.CatalogAccommodation;
 import com.diegus.chatbotlallastra.domain.model.CatalogApartment;
 import com.diegus.chatbotlallastra.domain.model.CatalogRoom;
 import com.diegus.chatbotlallastra.domain.model.CatalogSeason;
+import com.diegus.chatbotlallastra.domain.model.GuestInformationCatalog;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -18,4 +19,6 @@ public interface PropertyCatalogPort {
     List<CatalogApartment> findApartments(AccommodationId accommodation);
 
     Optional<CatalogSeason> findSeason(LocalDate date);
+
+    Optional<GuestInformationCatalog> findGuestInformation(AccommodationId accommodation);
 }

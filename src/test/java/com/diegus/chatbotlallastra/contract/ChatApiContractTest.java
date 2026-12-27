@@ -60,10 +60,37 @@ class ChatApiContractTest {
                 .containsExactly("hotel-rural", "apartamentos");
     }
 
+    @Test
+    void v2ContractIdentifiesReleaseAndKeepsTheCompatibleChatEnvelope() throws Exception {
+        Map<String, Object> contract = loadContract(Path.of(
+                "specs/005-guest-information-v2/contracts/chat-api-v2.yaml"));
+        assertThat(map(contract.get("info")).get("version")).isEqualTo("2.0.0");
+        assertThat(map(contract.get("paths"))).containsKey("/api/v1/chat");
+
+        Map<String, Object> operation = map(map(map(contract.get("paths")).get("/api/v1/chat"))
+                .get("post"));
+        Map<String, Object> requestBody = map(operation.get("requestBody"));
+        Map<String, Object> requestSchema = map(map(requestBody.get("content"))
+                .get("application/json"));
+        assertThat(requestSchema.get("schema")).isEqualTo(
+                Map.of("$ref", "#/components/schemas/ChatRequest"));
+
+        Map<String, Object> schemas = map(map(contract.get("components")).get("schemas"));
+        assertThat(list(map(schemas.get("ChatRequest")).get("required")))
+                .containsExactly("sessionId", "message");
+        assertThat(list(map(schemas.get("ChatResponse")).get("required")))
+                .contains("answer", "sources", "grounded", "fallback",
+                        "confirmationRequired", "privacyNotice");
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, Object> loadContract() throws Exception {
-        try (var input = Files.newInputStream(Path.of(
-                "specs/001-llastra-guest-assistant/contracts/chat-api.yaml"))) {
+        return loadContract(Path.of("specs/001-llastra-guest-assistant/contracts/chat-api.yaml"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> loadContract(Path path) throws Exception {
+        try (var input = Files.newInputStream(path)) {
             return new Yaml().load(input);
         }
     }

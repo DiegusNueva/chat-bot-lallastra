@@ -1,12 +1,20 @@
 package com.diegus.chatbotlallastra.infrastructure.outbound.persistence;
 
 import com.diegus.chatbotlallastra.domain.model.AccommodationId;
+import com.diegus.chatbotlallastra.domain.model.AccommodationScope;
+import com.diegus.chatbotlallastra.domain.model.AccommodationFact;
 import com.diegus.chatbotlallastra.domain.model.CatalogAccommodation;
 import com.diegus.chatbotlallastra.domain.model.CatalogApartment;
 import com.diegus.chatbotlallastra.domain.model.CatalogRoom;
 import com.diegus.chatbotlallastra.domain.model.CatalogSeason;
+import com.diegus.chatbotlallastra.domain.model.GuestInformationCatalog;
+import com.diegus.chatbotlallastra.domain.model.GuestInformationCategory;
+import com.diegus.chatbotlallastra.domain.model.InformationVersion;
+import com.diegus.chatbotlallastra.domain.model.NearbyRecommendation;
 import com.diegus.chatbotlallastra.domain.model.ReservationChannel;
 import com.diegus.chatbotlallastra.domain.model.ReservationChannelPolicy;
+import com.diegus.chatbotlallastra.domain.model.RecommendationKind;
+import com.diegus.chatbotlallastra.domain.model.RecommendationLabel;
 import com.diegus.chatbotlallastra.domain.model.RoomConfiguration;
 import com.diegus.chatbotlallastra.domain.model.SeasonalApartmentRate;
 import com.diegus.chatbotlallastra.domain.model.SeasonalRoomRate;
@@ -16,6 +24,8 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 import java.time.MonthDay;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -158,11 +168,87 @@ public final class PropertyCatalogJdbcAdapter implements PropertyCatalogPort {
                 .findFirst();
     }
 
+    @Override
+    public Optional<GuestInformationCatalog> findGuestInformation(AccommodationId accommodation) {
+        if (accommodation == null) {
+            return Optional.empty();
+        }
+        Optional<InformationVersion> version = jdbcTemplate.query("""
+                SELECT id, version, status, published_at
+                FROM guest_information_version
+                WHERE status = 'PUBLISHED'
+                ORDER BY published_at DESC, id DESC
+                LIMIT 1
+                """, (rs, rowNum) -> new InformationVersion(
+                rs.getLong("id"),
+                rs.getString("version"),
+                InformationVersion.Status.valueOf(rs.getString("status")),
+                timestampToInstant(rs.getTimestamp("published_at")))).stream().findFirst();
+        if (version.isEmpty()) {
+            return Optional.empty();
+        }
+
+        String scope = AccommodationScope.accommodationScopeFor(accommodation).name();
+        long versionId = version.orElseThrow().id();
+        List<AccommodationFact> facts = jdbcTemplate.query("""
+                SELECT fact_key, category, accommodation_scope,
+                       title_es, title_en, content_es, content_en, sort_order
+                FROM accommodation_fact
+                WHERE information_version_id = ?
+                  AND (accommodation_scope = ? OR accommodation_scope = 'BOTH')
+                ORDER BY sort_order, id
+                """, (rs, rowNum) -> new AccommodationFact(
+                rs.getString("fact_key"),
+                GuestInformationCategory.valueOf(rs.getString("category")),
+                AccommodationScope.valueOf(rs.getString("accommodation_scope")),
+                rs.getString("title_es"),
+                rs.getString("title_en"),
+                rs.getString("content_es"),
+                rs.getString("content_en"),
+                rs.getInt("sort_order")), versionId, scope);
+        List<NearbyRecommendation> recommendations = jdbcTemplate.query("""
+                SELECT recommendation_key, accommodation_scope, kind, name,
+                       description_es, description_en, walking_minutes,
+                       recommendation_label, location_context, sort_order
+                FROM nearby_recommendation
+                WHERE information_version_id = ?
+                  AND accommodation_scope = ?
+                ORDER BY sort_order, id
+                """, (rs, rowNum) -> new NearbyRecommendation(
+                rs.getString("recommendation_key"),
+                recommendationAccommodation(rs.getString("accommodation_scope")),
+                RecommendationKind.valueOf(rs.getString("kind")),
+                rs.getString("name"),
+                rs.getString("description_es"),
+                rs.getString("description_en"),
+                (Integer) rs.getObject("walking_minutes"),
+                recommendationLabel(rs.getString("recommendation_label")),
+                rs.getString("location_context"),
+                rs.getInt("sort_order")), versionId, scope);
+        return Optional.of(new GuestInformationCatalog(version.orElseThrow(), facts, recommendations));
+    }
+
     private boolean contains(MonthDay start, MonthDay end, MonthDay target) {
         if (!start.isAfter(end)) {
             return !target.isBefore(start) && !target.isAfter(end);
         }
         return !target.isBefore(start) || !target.isAfter(end);
+    }
+
+    private Instant timestampToInstant(Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toInstant();
+    }
+
+    private AccommodationId recommendationAccommodation(String scope) {
+        return switch (scope) {
+            case "HOTEL" -> AccommodationId.HOTEL_RURAL;
+            case "APARTMENTS" -> AccommodationId.APARTAMENTOS;
+            default -> throw new IllegalArgumentException("Unsupported recommendation accommodation");
+        };
+    }
+
+    private RecommendationLabel recommendationLabel(String value) {
+        return value == null ? null : RecommendationLabel.valueOf(value);
     }
 
     private Map<Integer, List<RoomConfiguration>> loadRoomConfigurations() {

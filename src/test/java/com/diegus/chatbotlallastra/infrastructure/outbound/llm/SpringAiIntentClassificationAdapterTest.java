@@ -87,6 +87,78 @@ class SpringAiIntentClassificationAdapterTest {
     }
 
     @Test
+    void routesGuestPoliciesAndServicesToInformationWithoutCallingTheModel() {
+        ChatModelPort model = mock(ChatModelPort.class);
+
+        GuestIntent petPolicy = adapter(model).classify(
+                "¿Se admiten mascotas en los apartamentos?", Locale.forLanguageTag("es"));
+        GuestIntent schedule = adapter(model).classify(
+                "What time is check-in for the apartments?", Locale.ENGLISH);
+        GuestIntent restaurants = adapter(model).classify(
+                "Where can I eat near the apartments?", Locale.ENGLISH);
+
+        assertThat(petPolicy.type()).isEqualTo(GuestIntent.Type.INFORMATION);
+        assertThat(petPolicy.accommodation()).isEqualTo(AccommodationId.APARTAMENTOS);
+        assertThat(schedule.type()).isEqualTo(GuestIntent.Type.INFORMATION);
+        assertThat(schedule.accommodation()).isEqualTo(AccommodationId.APARTAMENTOS);
+        assertThat(restaurants.type()).isEqualTo(GuestIntent.Type.INFORMATION);
+        assertThat(restaurants.accommodation()).isEqualTo(AccommodationId.APARTAMENTOS);
+        verifyNoInteractions(model);
+    }
+
+    @Test
+    void routesPolicyTopicsToInformationAndPreservesAccommodation() {
+        ChatModelPort model = mock(ChatModelPort.class);
+
+        GuestIntent minimumStay = adapter(model).classify(
+                "What is the minimum stay in high season at the hotel?", Locale.ENGLISH);
+        GuestIntent cancellation = adapter(model).classify(
+                "Is cancellation free for the apartments?", Locale.ENGLISH);
+        GuestIntent reservationAmount = adapter(model).classify(
+                "Is there a minimum reservation amount for the apartments?", Locale.ENGLISH);
+
+        assertThat(minimumStay.type()).isEqualTo(GuestIntent.Type.INFORMATION);
+        assertThat(minimumStay.accommodation()).isEqualTo(AccommodationId.HOTEL_RURAL);
+        assertThat(cancellation.type()).isEqualTo(GuestIntent.Type.INFORMATION);
+        assertThat(cancellation.accommodation()).isEqualTo(AccommodationId.APARTAMENTOS);
+        assertThat(reservationAmount.type()).isEqualTo(GuestIntent.Type.INFORMATION);
+        assertThat(reservationAmount.accommodation()).isEqualTo(AccommodationId.APARTAMENTOS);
+        verifyNoInteractions(model);
+    }
+
+    @Test
+    void routesServiceQuestionsToInformationWithoutCallingTheModel() {
+        ChatModelPort model = mock(ChatModelPort.class);
+
+        GuestIntent breakfast = adapter(model).classify(
+                "Does the hotel include homemade breakfast?", Locale.ENGLISH);
+        GuestIntent parking = adapter(model).classify(
+                "Is free parking available at the apartments?", Locale.ENGLISH);
+        GuestIntent keyBox = adapter(model).classify(
+                "How do I use the key box at the apartments?", Locale.ENGLISH);
+
+        assertThat(breakfast.type()).isEqualTo(GuestIntent.Type.INFORMATION);
+        assertThat(breakfast.accommodation()).isEqualTo(AccommodationId.HOTEL_RURAL);
+        assertThat(parking.type()).isEqualTo(GuestIntent.Type.INFORMATION);
+        assertThat(parking.accommodation()).isEqualTo(AccommodationId.APARTAMENTOS);
+        assertThat(keyBox.type()).isEqualTo(GuestIntent.Type.INFORMATION);
+        assertThat(keyBox.accommodation()).isEqualTo(AccommodationId.APARTAMENTOS);
+        verifyNoInteractions(model);
+    }
+
+    @Test
+    void keepsAccommodationDependentGuestQuestionsWithoutAnAccommodationUnresolved() {
+        ChatModelPort model = mock(ChatModelPort.class);
+
+        GuestIntent intent = adapter(model).classify(
+                "¿Se admiten mascotas?", Locale.forLanguageTag("es"));
+
+        assertThat(intent.type()).isEqualTo(GuestIntent.Type.INFORMATION);
+        assertThat(intent.accommodation()).isNull();
+        verifyNoInteractions(model);
+    }
+
+    @Test
     void malformedOrUnknownModelOutputRequestsClarificationInsteadOfRouting() {
         ChatModelPort model = mock(ChatModelPort.class);
         when(model.generateStructured(anyString(), any())).thenReturn("""

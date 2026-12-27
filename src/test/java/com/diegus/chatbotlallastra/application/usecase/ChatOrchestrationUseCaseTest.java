@@ -105,6 +105,33 @@ class ChatOrchestrationUseCaseTest {
     }
 
     @Test
+    void preservesClassifierAccommodationWhenRoutingScopedRecommendations() {
+        String message = "Where can I eat near the apartments?";
+        GuestIntent apartmentInformation = new GuestIntent(
+                GuestIntent.Type.INFORMATION, AccommodationId.APARTAMENTOS,
+                null, null, null, List.of());
+        when(classifier.classify(message, Locale.ENGLISH)).thenReturn(apartmentInformation);
+        doReturn(session(UUID.randomUUID(), AccommodationId.APARTAMENTOS, null, null,
+                null, List.of(), Locale.ENGLISH))
+                .when(contextService)
+                .updateContext(any(), eq(apartmentInformation), isNull(), isNull(), isNull(),
+                        isNull(), any(), eq(Locale.ENGLISH));
+        GuestReply expected = new GuestReply(
+                "Restaurante La Puente",
+                List.of(source(SourceType.PROPERTY_CATALOG)),
+                true,
+                false);
+        when(knowledge.answer(message, AccommodationId.APARTAMENTOS, Locale.ENGLISH)).thenReturn(expected);
+
+        GuestReply reply = orchestration.answer(
+                UUID.randomUUID(), message, null, null, null, null, List.of(), Locale.ENGLISH);
+
+        assertThat(reply).isEqualTo(expected);
+        verify(knowledge).answer(message, AccommodationId.APARTAMENTOS, Locale.ENGLISH);
+        verifyNoInteractions(availability, mixed);
+    }
+
+    @Test
     void addsBookingSurchargeOnlyToExplicitBookingReservationRequests() {
         when(classifier.classify("Quiero reservar por Booking", Locale.forLanguageTag("es")))
                 .thenReturn(intent(GuestIntent.Type.INFORMATION));
