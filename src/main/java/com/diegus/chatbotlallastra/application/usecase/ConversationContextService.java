@@ -49,12 +49,18 @@ public final class ConversationContextService {
         boolean propertyChanged = previous != null && accommodation != previous.accommodation();
         boolean availabilityTurn = intent.type() == GuestIntent.Type.AVAILABILITY
                 || intent.type() == GuestIntent.Type.MIXED;
+        boolean datedInformationTurn = intent.type() == GuestIntent.Type.INFORMATION
+                && (requestedCheckIn != null || requestedCheckOut != null
+                || intent.checkIn() != null || intent.checkOut() != null
+                || requestedAdults != null || intent.adults() != null
+                || (requestedChildrenAges != null && !requestedChildrenAges.isEmpty())
+                || !intent.childrenAges().isEmpty());
         LocalDate checkIn = null;
         LocalDate checkOut = null;
         Integer adults = null;
         List<Integer> childrenAges = List.of();
 
-        if (availabilityTurn) {
+        if (availabilityTurn || datedInformationTurn) {
             LocalDate candidateCheckIn = firstNonNull(requestedCheckIn, intent.checkIn(),
                     propertyChanged || previous == null ? null : previous.arrivalDate());
             LocalDate candidateCheckOut = firstNonNull(requestedCheckOut, intent.checkOut(),

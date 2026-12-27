@@ -66,5 +66,49 @@ class PropertyCatalogJdbcAdapterIntegrationTest {
         assertThat(golpeceri.channelPolicies())
                 .hasSize(3)
                 .allSatisfy(policy -> assertThat(policy.reservable()).isFalse());
+
+        PropertyCatalogJdbcAdapter adapter = new PropertyCatalogJdbcAdapter(jdbcTemplate);
+        var hotelInformation = adapter.findGuestInformation(AccommodationId.HOTEL_RURAL).orElseThrow();
+        assertThat(hotelInformation.version().version()).isEqualTo("2.0.0");
+        assertThat(hotelInformation.facts())
+                .extracting(fact -> fact.key())
+                .contains("minimum_stay_high_season", "hotel_pets", "hotel_late_arrival",
+                        "hotel_transport", "fiber_optic_internet", "free_adjacent_parking")
+                .doesNotContain("apartments_pets", "apartments_key_box");
+        assertThat(hotelInformation.recommendations())
+                .hasSize(6)
+                .allSatisfy(recommendation ->
+                        assertThat(recommendation.accommodation()).isEqualTo(AccommodationId.HOTEL_RURAL));
+        assertThat(hotelInformation.recommendations())
+                .anySatisfy(recommendation -> {
+                    assertThat(recommendation.name()).isEqualTo("Tienda Micro-Llagar El Cuchareru");
+                    assertThat(recommendation.walkingMinutes()).isEqualTo(8);
+                    assertThat(recommendation.label()).isNotNull();
+                });
+
+        var apartmentInformation = adapter.findGuestInformation(AccommodationId.APARTAMENTOS).orElseThrow();
+        assertThat(apartmentInformation.version().version()).isEqualTo("2.0.0");
+        assertThat(apartmentInformation.facts())
+                .extracting(fact -> fact.key())
+                .contains("minimum_stay_high_season", "apartments_pets", "apartments_key_box",
+                        "apartments_bufones", "fiber_optic_internet", "free_adjacent_parking")
+                .doesNotContain("hotel_pets", "hotel_late_arrival");
+        assertThat(apartmentInformation.recommendations())
+                .hasSize(7)
+                .allSatisfy(recommendation ->
+                        assertThat(recommendation.accommodation()).isEqualTo(AccommodationId.APARTAMENTOS));
+        assertThat(apartmentInformation.recommendations())
+                .anySatisfy(recommendation -> {
+                    assertThat(recommendation.name()).isEqualTo("Restaurante La Puente");
+                    assertThat(recommendation.label()).isNotNull();
+                })
+                .anySatisfy(recommendation -> {
+                    assertThat(recommendation.name()).isEqualTo("Los Bufones de Pría");
+                    assertThat(recommendation.locationContext()).isEqualTo("Garaña de Pría");
+                });
+
+        var restartedAdapter = new PropertyCatalogJdbcAdapter(jdbcTemplate);
+        assertThat(restartedAdapter.findGuestInformation(AccommodationId.APARTAMENTOS))
+                .contains(apartmentInformation);
     }
 }

@@ -30,9 +30,36 @@ public final class AnswerMixedQuestionUseCase {
             Integer adults,
             List<Integer> childrenAges,
             Locale language) {
-        GuestReply knowledge = knowledgeUseCase.answer(question, accommodation, language);
+        GuestReply knowledge = isPriceQuestion(question)
+                && hasPricingContext(checkIn, checkOut, adults, childrenAges)
+                ? knowledgeUseCase.answer(
+                question, accommodation, checkIn, checkOut, adults, childrenAges, language)
+                : knowledgeUseCase.answer(question, accommodation, language);
         GuestReply availability = availabilityUseCase.checkAvailability(
                 checkIn, checkOut, adults, accommodation, childrenAges, language);
         return replyService.assemble(List.of(knowledge, availability), language);
+    }
+
+    private boolean hasPricingContext(
+            LocalDate checkIn,
+            LocalDate checkOut,
+            Integer adults,
+            List<Integer> childrenAges) {
+        return checkIn != null || checkOut != null || adults != null
+                || (childrenAges != null && !childrenAges.isEmpty());
+    }
+
+    private boolean isPriceQuestion(String question) {
+        String normalized = question == null ? "" : question.toLowerCase(Locale.ROOT);
+        return normalized.contains("precio")
+                || normalized.contains("tarifa")
+                || normalized.contains("coste")
+                || normalized.contains("cuánto")
+                || normalized.contains("cuanto")
+                || normalized.contains("price")
+                || normalized.contains("rate")
+                || normalized.contains("cost")
+                || normalized.contains("iva")
+                || normalized.contains("vat");
     }
 }

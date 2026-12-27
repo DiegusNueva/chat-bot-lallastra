@@ -17,7 +17,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -256,13 +257,16 @@ class CheckAvailabilityUseCaseTest {
     }
 
     @Test
-    void cancelsOutstandingPrimaryCallWhenTheChatDeadlineExpires() {
-        AtomicBoolean interrupted = new AtomicBoolean();
+    void cancelsOutstandingPrimaryCallWhenTheChatDeadlineExpires() throws InterruptedException {
+        CountDownLatch callStarted = new CountDownLatch(1);
+        CountDownLatch callCancelled = new CountDownLatch(1);
         when(misterPlan.checkAvailability(any())).thenAnswer(invocation -> {
+            callStarted.countDown();
             try {
-                Thread.sleep(1000);
+                new CountDownLatch(1).await();
             } catch (InterruptedException exception) {
-                interrupted.set(true);
+                callCancelled.countDown();
+                Thread.currentThread().interrupt();
                 throw AvailabilitySourceException.timeout();
             }
             return result(SourceType.MISTER_PLAN, true, true);
@@ -276,7 +280,8 @@ class CheckAvailabilityUseCaseTest {
                 AccommodationId.HOTEL_RURAL, List.of(), Locale.ENGLISH);
 
         assertThat(reply.fallback()).isTrue();
-        assertThat(interrupted).isTrue();
+        assertThat(callStarted.await(1, TimeUnit.SECONDS)).isTrue();
+        assertThat(callCancelled.await(1, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test

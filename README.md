@@ -2,7 +2,7 @@
 
 An AI-powered customer service agent and API for **Hotel Rural La Llastra** and **Apartamentos La Llastra de Garaña**. The project aims to help guests get reliable answers, find relevant accommodation information, and interact with booking services through a conversational interface.
 
-> **Project status:** Early development. The repository currently contains a minimal Spring Boot application. The Angular client, AI features, integrations, and Kubernetes deployment are planned and are not yet implemented.
+> **Project status:** v2.0.0 guest-information catalog implemented on `develop`. The development environment is deployed on AWS EKS; promotion to `main` remains gated by CI and deployment validation.
 
 ## What it will do
 
@@ -14,11 +14,11 @@ An AI-powered customer service agent and API for **Hotel Rural La Llastra** and 
 ## Architecture and technology
 
 - **Backend:** Java 25 and Spring Boot, with Spring AI for AI capabilities.
-- **Frontend:** Angular (planned).
+- **Frontend:** Angular 22 standalone application with signals.
 - **Architecture:** Hexagonal Architecture to keep domain logic independent of frameworks and external systems, applying SOLID principles.
 - **AI and knowledge:** RAG over accommodation information, with model and retrieval integrations managed by the backend.
 - **External services:** MCP-based integrations for Mister Plan and Booking (planned).
-- **Deployment:** Kubernetes (planned).
+- **Deployment:** Kubernetes on AWS EKS with Traefik and Amazon RDS PostgreSQL.
 - **Development process:** Spec-Driven Development using Spec-Kit.
 
 The backend is being structured so that web/API, AI, persistence, and external-service adapters can evolve without coupling the core domain to any one provider.
@@ -31,6 +31,8 @@ The backend is being structured so that web/API, AI, persistence, and external-s
 ├── src/
 │   ├── main/       # Spring Boot application and configuration
 │   └── test/       # Backend tests
+├── frontend/       # Angular chat client
+├── deploy/k8s/     # Kubernetes manifests
 ├── pom.xml         # Maven project configuration
 └── README.md
 ```
@@ -40,6 +42,7 @@ The backend is being structured so that web/API, AI, persistence, and external-s
 ### Prerequisites
 
 - Java 25
+- Node.js 24.15 or newer
 - No separate Maven installation is needed; the project includes the Maven Wrapper.
 
 ### Run the backend
@@ -56,7 +59,28 @@ On macOS or Linux:
 ./mvnw spring-boot:run
 ```
 
-The application currently starts as a minimal Spring Boot service; guest-facing endpoints and chat functionality are not yet available.
+The backend exposes the guest chat API on `/api/v1/chat`.
+
+### Guest information catalog v2.0.0
+
+The versioned PostgreSQL catalog provides grounded Spanish and English answers
+for minimum stays, pet rules, check-in/check-out, breakfast, late arrival,
+internet, parking, transport, restaurants, beaches and nearby attractions.
+Known answers are attributed as `property-catalog`; the public route remains
+`/api/v1/chat`. Hotel arrival after 20:00 is qualified as requiring contact
+with the establishment and is never presented as guaranteed.
+
+### Run the frontend
+
+From `frontend/`:
+
+```powershell
+npm install
+npm start
+```
+
+The Angular development server runs on `http://localhost:4200` and proxies
+`/api` requests to the backend on `http://localhost:8080`.
 
 ### Run tests
 
@@ -66,12 +90,67 @@ The application currently starts as a minimal Spring Boot service; guest-facing 
 
 Use `./mvnw test` on macOS or Linux.
 
+Focused v2.0.0 checks can be run with:
+
+```powershell
+.\mvnw.cmd -Dtest=SpringAiIntentClassificationAdapterTest,AnswerKnowledgeQuestionUseCaseTest,PropertyCatalogAdapterTest,ChatControllerIntegrationTest test
+```
+
 ### GitHub Actions CI
 
 The `CI - Java` workflow runs on pushes to `main` and `develop`, pull requests
-targeting either branch, and manual dispatches. It validates Maven tests, CodeQL
-SAST, Java dependency vulnerabilities, and the Docker image. It does not publish
-to ECR or deploy; those steps will be added separately.
+targeting either branch, and manual dispatches. It validates Maven tests,
+Angular tests/builds, CodeQL SAST, dependency vulnerabilities, and both Docker
+images.
+
+### AWS application deployment
+
+The manual `Deploy - Development` workflow builds and publishes immutable
+commit-tagged images for the Spring Boot API and Angular frontend to ECR,
+creates the Kubernetes Secret and ConfigMap, applies the manifests, and waits
+for both rollouts. The same Traefik endpoint serves Angular at `/` and routes
+`/api` and `/actuator` to Spring Boot.
+
+Before running it, configure these additional secrets in the `Development`
+environment:
+
+- `DATABASE_URL`: JDBC URL such as `jdbc:postgresql://<host>:5432/lallastra`
+- `DATABASE_USERNAME`
+
+`DATABASE_PASSWORD` and `OPENAI_API_KEY` are also required. The application
+requires PostgreSQL with the `pgvector` extension; do not use `localhost` for
+`DATABASE_URL` from Kubernetes.
+
+### AWS infrastructure provisioning
+
+The manual `Provision AWS Infrastructure` workflow targets the `Development`
+environment and can create or destroy the ECR/EKS resources. The IAM identity
+used by `AWS_ACCESS_KEY_ID` must allow the EKS managed node group service-linked
+role to be inspected or created:
+
+```json
+{
+  "Effect": "Allow",
+  "Action": "iam:GetRole",
+  "Resource": "arn:aws:iam::<ACCOUNT_ID>:role/aws-service-role/eks-nodegroup.amazonaws.com/AWSServiceRoleForAmazonEKSNodegroup"
+},
+{
+  "Effect": "Allow",
+  "Action": "iam:CreateServiceLinkedRole",
+  "Resource": "*",
+  "Condition": {
+    "StringLike": {
+      "iam:AWSServiceName": "eks-nodegroup.amazonaws.com"
+    }
+  }
+}
+```
+
+The identity also needs `iam:PassRole` for the `lallastra-dev-cluster-role`
+and `lallastra-dev-node-role` roles. If provisioning fails during
+`CreateNodegroup` with a missing `iam:GetRole` permission, update the IAM
+policy and rerun the workflow with `action: create`; existing resources are
+validated and reused.
 
 ## Spec-Driven Development
 

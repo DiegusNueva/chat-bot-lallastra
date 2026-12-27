@@ -1,11 +1,16 @@
 package com.diegus.chatbotlallastra.application.usecase;
 
 import com.diegus.chatbotlallastra.domain.model.AccommodationId;
+import com.diegus.chatbotlallastra.domain.model.AccommodationFact;
 import com.diegus.chatbotlallastra.domain.model.CatalogAccommodation;
 import com.diegus.chatbotlallastra.domain.model.CatalogApartment;
 import com.diegus.chatbotlallastra.domain.model.CatalogRoom;
 import com.diegus.chatbotlallastra.domain.model.GuestReply;
+import com.diegus.chatbotlallastra.domain.model.GuestInformationCatalog;
 import com.diegus.chatbotlallastra.domain.model.KnowledgeDocument;
+import com.diegus.chatbotlallastra.domain.model.NearbyRecommendation;
+import com.diegus.chatbotlallastra.domain.model.RecommendationKind;
+import com.diegus.chatbotlallastra.domain.model.RecommendationLabel;
 import com.diegus.chatbotlallastra.domain.model.ReservationChannelPolicy;
 import com.diegus.chatbotlallastra.domain.model.RoomConfiguration;
 import com.diegus.chatbotlallastra.domain.model.SeasonalApartmentRate;
@@ -16,12 +21,15 @@ import com.diegus.chatbotlallastra.domain.port.out.ChatModelPort;
 import com.diegus.chatbotlallastra.domain.port.out.KnowledgeSearchPort;
 import com.diegus.chatbotlallastra.domain.port.out.PropertyCatalogPort;
 
+import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
+import java.time.LocalDate;
 import java.text.Normalizer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -31,12 +39,13 @@ public final class AnswerKnowledgeQuestionUseCase {
     private final ChatModelPort chatModel;
     private final ContactFallbackService fallbackService;
     private final PropertyCatalogPort propertyCatalog;
+    private final PriceCalculationUseCase priceCalculation;
 
     public AnswerKnowledgeQuestionUseCase(
             KnowledgeSearchPort knowledgeSearch,
             ChatModelPort chatModel,
             ContactFallbackService fallbackService) {
-        this(knowledgeSearch, chatModel, fallbackService, null);
+        this(knowledgeSearch, chatModel, fallbackService, null, null);
     }
 
     public AnswerKnowledgeQuestionUseCase(
@@ -44,16 +53,46 @@ public final class AnswerKnowledgeQuestionUseCase {
             ChatModelPort chatModel,
             ContactFallbackService fallbackService,
             PropertyCatalogPort propertyCatalog) {
+        this(knowledgeSearch, chatModel, fallbackService, propertyCatalog,
+                propertyCatalog == null ? null : new PriceCalculationUseCase(
+                        propertyCatalog, new BigDecimal("0.10")));
+    }
+
+    public AnswerKnowledgeQuestionUseCase(
+            KnowledgeSearchPort knowledgeSearch,
+            ChatModelPort chatModel,
+            ContactFallbackService fallbackService,
+            PropertyCatalogPort propertyCatalog,
+            PriceCalculationUseCase priceCalculation) {
         this.knowledgeSearch = Objects.requireNonNull(knowledgeSearch);
         this.chatModel = Objects.requireNonNull(chatModel);
         this.fallbackService = Objects.requireNonNull(fallbackService);
         this.propertyCatalog = propertyCatalog;
+        this.priceCalculation = priceCalculation;
     }
 
     public GuestReply answer(String question, AccommodationId accommodation, Locale language) {
+        return answer(question, accommodation, null, null, null, List.of(), language);
+    }
+
+    public GuestReply answer(
+            String question,
+            AccommodationId accommodation,
+            LocalDate checkIn,
+            LocalDate checkOut,
+            Integer adults,
+            List<Integer> childrenAges,
+            Locale language) {
         Objects.requireNonNull(language, "language must not be null");
         if (question == null || question.isBlank()) {
             throw new IllegalArgumentException("Question must not be blank");
+        }
+        if (priceCalculation != null) {
+            var priceReply = priceCalculation.answer(
+                    question, accommodation, checkIn, checkOut, adults, childrenAges, language);
+            if (priceReply.isPresent()) {
+                return priceReply.orElseThrow();
+            }
         }
         if (accommodation == null) {
             return clarification(language);
@@ -62,7 +101,16 @@ public final class AnswerKnowledgeQuestionUseCase {
             List<KnowledgeDocument> evidence = new ArrayList<>();
             boolean catalogQuestion = isCatalogQuestion(question);
             if (catalogQuestion) {
-                evidence.addAll(catalogEvidence(accommodation, language));
+                Optional<GuestInformationCatalog> guestInformation = loadGuestInformation(accommodation);
+                if (isUnsupportedPetCondition(question)) {
+                    return fallback(language);
+                }
+                evidence.addAll(catalogEvidence(accommodation, language, guestInformation));
+                GuestReply directGuestInformation = directGuestInformationReply(
+                        question, accommodation, guestInformation, language);
+                if (directGuestInformation != null) {
+                    return directGuestInformation;
+                }
                 GuestReply directCatalogReply = directRoomConfigurationReply(question, accommodation, language);
                 if (directCatalogReply != null) {
                     return directCatalogReply;
@@ -119,22 +167,37 @@ public final class AnswerKnowledgeQuestionUseCase {
                 "capacidad", "capacity", "cama", "bed", "individual", "doble", "double",
                 "triple", "booking", "mister plan", "reserv", "canal", "channel",
                 "azul", "verde", "amarilla", "roja", "rosa", "ducha", "hidro",
-                "golpeceri")
-                .anyMatch(normalized::contains);
+                "golpeceri", "mascot", "pet", "estancia", "stay", "noches", "nights",
+                "cancel", "importe", "minimum reservation", "desayuno", "breakfast",
+                "entrada", "salida", "check in", "check-in", "check out", "check-out",
+                "llegada", "arrival", "after 20", "late arrival", "arrive late",
+                "horario", "schedule", "llave", "key", "cajetin",
+                "fiber", "fibra", "internet", "wifi", "aparcam", "parking", "taxi",
+                "servicio", "services", "service",
+                "transporte", "transport", "tren", "train", "alsa", "restaurante",
+                "restaurant", "comer", "eat", "cenar", "dinner", "bar", "playa", "beach",
+                "bufon", "cerca", "nearby", "recomend")
+                .anyMatch(normalized::contains)
+                || isLateArrivalQuestion(normalized);
     }
 
-    private List<KnowledgeDocument> catalogEvidence(AccommodationId accommodation, Locale language) {
+    private List<KnowledgeDocument> catalogEvidence(
+            AccommodationId accommodation,
+            Locale language,
+            Optional<GuestInformationCatalog> guestInformation) {
         if (propertyCatalog == null) {
             return List.of();
         }
         var catalogAccommodation = propertyCatalog.findAccommodation(accommodation);
         var rooms = propertyCatalog.findRooms(accommodation);
         var apartments = propertyCatalog.findApartments(accommodation);
-        if (catalogAccommodation.isEmpty() || (rooms.isEmpty() && apartments.isEmpty())) {
+        if (catalogAccommodation.isEmpty()
+                || (rooms.isEmpty() && apartments.isEmpty() && guestInformation.isEmpty())) {
             return List.of();
         }
 
-        String content = formatCatalogEvidence(catalogAccommodation.orElseThrow(), rooms, apartments, language);
+        String content = formatCatalogEvidence(
+                catalogAccommodation.orElseThrow(), rooms, apartments, guestInformation, language);
         return List.of(new KnowledgeDocument(
                 "property-catalog-" + accommodation.name().toLowerCase(Locale.ROOT),
                 accommodation,
@@ -149,6 +212,7 @@ public final class AnswerKnowledgeQuestionUseCase {
             CatalogAccommodation accommodation,
             List<CatalogRoom> rooms,
             List<CatalogApartment> apartments,
+            Optional<GuestInformationCatalog> guestInformation,
             Locale language) {
         StringBuilder evidence = new StringBuilder()
                 .append("Accommodation: ").append(accommodation.name())
@@ -167,6 +231,8 @@ public final class AnswerKnowledgeQuestionUseCase {
                     .distinct()
                     .forEach(line -> evidence.append("\n- ").append(line));
         }
+        guestInformation.ifPresent(information -> appendGuestInformationEvidence(
+                evidence, information, language));
         evidence.append(isSpanish(language)
                 ? "\nCatalog rules: prices are listed by season; no rule is configured to map"
                         + " calendar dates to a season or calculate a period total; supplements"
@@ -175,6 +241,323 @@ public final class AnswerKnowledgeQuestionUseCase {
                         + " calendar dates to a season or calculate a period total; supplements"
                         + " must be shown separately.");
         return evidence.toString();
+    }
+
+    private Optional<GuestInformationCatalog> loadGuestInformation(AccommodationId accommodation) {
+        if (propertyCatalog == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(propertyCatalog.findGuestInformation(accommodation))
+                .orElse(Optional.empty());
+    }
+
+    private void appendGuestInformationEvidence(
+            StringBuilder evidence,
+            GuestInformationCatalog information,
+            Locale language) {
+        evidence.append("\nGuest information version: ").append(information.version().version());
+        if (!information.facts().isEmpty()) {
+            evidence.append("\nGuest facts:");
+            information.facts().forEach(fact -> evidence.append("\n- ")
+                    .append(fact.title(language)).append(": ").append(fact.content(language)));
+        }
+        if (!information.recommendations().isEmpty()) {
+            evidence.append("\nNearby recommendations:");
+            information.recommendations().forEach(recommendation -> evidence.append("\n- ")
+                    .append(formatRecommendation(recommendation, language)));
+        }
+    }
+
+    private GuestReply directGuestInformationReply(
+            String question,
+            AccommodationId accommodation,
+            Optional<GuestInformationCatalog> guestInformation,
+            Locale language) {
+        if (guestInformation.isEmpty() || !isGuestInformationQuestion(question)) {
+            return null;
+        }
+        GuestInformationCatalog information = guestInformation.orElseThrow();
+        List<AccommodationFact> facts = selectFacts(
+                question,
+                information.facts().stream()
+                        .filter(fact -> fact.scope().includes(accommodation))
+                        .toList());
+        List<NearbyRecommendation> recommendations = selectRecommendations(
+                question,
+                information.recommendations().stream()
+                        .filter(recommendation -> recommendation.accommodation() == accommodation)
+                        .toList());
+        if (facts.isEmpty() && recommendations.isEmpty()) {
+            return null;
+        }
+
+        StringBuilder answer = new StringBuilder();
+        facts.forEach(fact -> appendLine(answer, fact.title(language) + ": " + fact.content(language)));
+        recommendations.forEach(recommendation ->
+                appendLine(answer, formatRecommendation(recommendation, language)));
+        SourceAttribution source = new SourceAttribution(
+                SourceType.PROPERTY_CATALOG,
+                isSpanish(language) ? "Catálogo de alojamientos" : "Accommodation catalog",
+                null);
+        return new GuestReply(answer.toString().strip(), List.of(source), true, false);
+    }
+
+    private boolean isGuestInformationQuestion(String question) {
+        String normalized = normalize(question);
+        return normalized.contains("mascot")
+                || normalized.contains("pet")
+                || normalized.contains("estancia")
+                || normalized.contains("minimum stay")
+                || normalized.contains("noches")
+                || normalized.contains("nights")
+                || normalized.contains("cancel")
+                || normalized.contains("importe")
+                || normalized.contains("reservation amount")
+                || normalized.contains("desayuno")
+                || normalized.contains("breakfast")
+                || normalized.contains("entrada")
+                || normalized.contains("salida")
+                || normalized.contains("check in")
+                || normalized.contains("check out")
+                || normalized.contains("llegada")
+                || normalized.contains("arrival")
+                || isLateArrivalQuestion(normalized)
+                || normalized.contains("horario")
+                || normalized.contains("schedule")
+                || normalized.contains("servicio")
+                || normalized.contains("services")
+                || normalized.contains("service")
+                || normalized.contains("llave")
+                || normalized.contains("key")
+                || normalized.contains("cajetin")
+                || normalized.contains("fibra")
+                || normalized.contains("fiber")
+                || normalized.contains("internet")
+                || normalized.contains("wifi")
+                || normalized.contains("aparcam")
+                || normalized.contains("parking")
+                || normalized.contains("taxi")
+                || normalized.contains("transporte")
+                || normalized.contains("transport")
+                || normalized.contains("restaurante")
+                || normalized.contains("restaurant")
+                || normalized.contains("comer")
+                || normalized.contains("eat")
+                || normalized.contains("cenar")
+                || normalized.contains("dinner")
+                || normalized.contains("playa")
+                || normalized.contains("beach")
+                || normalized.contains("bufon")
+                || normalized.contains("cerca")
+                || normalized.contains("nearby")
+                || normalized.contains("recomend");
+    }
+
+    private boolean isUnsupportedPetCondition(String question) {
+        String normalized = normalize(question);
+        boolean asksAboutPets = normalized.contains("mascot") || normalized.contains("pet");
+        boolean hasUnsupportedCount = normalized.matches(".*\\b(?:2|dos|tres|three|two)\\b.*\\b(?:mascot|pet)")
+                || normalized.contains("mas de una")
+                || normalized.contains("more than one");
+        boolean mentionsSevenKilograms = normalized.matches(".*\\b7\\s*(?:kg|kilos|kilograms?)\\b.*");
+        boolean allowsStrictUnderSeven = normalized.contains("menos de 7")
+                || normalized.contains("under 7")
+                || normalized.contains("less than 7");
+        return asksAboutPets && (hasUnsupportedCount || (mentionsSevenKilograms && !allowsStrictUnderSeven));
+    }
+
+    private List<AccommodationFact> selectFacts(
+            String question,
+            List<AccommodationFact> facts) {
+        String normalized = normalize(question);
+        boolean policy = normalized.contains("mascot")
+                || normalized.contains("pet")
+                || normalized.contains("estancia")
+                || normalized.contains("minimum stay")
+                || normalized.contains("noches")
+                || normalized.contains("nights")
+                || normalized.contains("cancel")
+                || normalized.contains("importe")
+                || normalized.contains("reservation amount");
+        boolean schedule = normalized.contains("entrada")
+                || normalized.contains("salida")
+                || normalized.contains("check in")
+                || normalized.contains("check out")
+                || normalized.contains("llegada")
+                || normalized.contains("arrival")
+                || isLateArrivalQuestion(normalized)
+                || normalized.contains("horario")
+                || normalized.contains("schedule");
+        boolean service = normalized.contains("desayuno")
+                || normalized.contains("breakfast")
+                || normalized.contains("llave")
+                || normalized.contains("key")
+                || normalized.contains("cajetin")
+                || normalized.contains("fibra")
+                || normalized.contains("fiber")
+                || normalized.contains("internet")
+                || normalized.contains("wifi")
+                || normalized.contains("aparcam")
+                || normalized.contains("parking")
+                || normalized.contains("servicio")
+                || normalized.contains("service");
+        boolean transport = normalized.contains("taxi")
+                || normalized.contains("transporte")
+                || normalized.contains("transport")
+                || normalized.contains("tren")
+                || normalized.contains("train")
+                || normalized.contains("alsa");
+        return facts.stream()
+                .filter(fact -> factMatchesQuestion(fact, normalized, policy, schedule, service, transport))
+                .toList();
+    }
+
+    private boolean factMatchesQuestion(
+            AccommodationFact fact,
+            String normalized,
+            boolean policy,
+            boolean schedule,
+            boolean service,
+            boolean transport) {
+        if (normalized.contains("mascot") || normalized.contains("pet")) {
+            return fact.key().endsWith("_pets");
+        }
+        if (normalized.contains("cancel")) {
+            return fact.key().equals("free_cancellation");
+        }
+        if (normalized.contains("importe") || normalized.contains("reservation amount")) {
+            return fact.key().equals("minimum_reservation_amount");
+        }
+        if (normalized.contains("estancia") || normalized.contains("minimum stay")
+                || normalized.contains("noches") || normalized.contains("nights")) {
+            return fact.key().equals("minimum_stay_high_season");
+        }
+        if (schedule) {
+            if (isLateArrivalQuestion(normalized)) {
+                return fact.key().equals("hotel_late_arrival");
+            }
+            if (normalized.contains("llave") || normalized.contains("key")
+                    || normalized.contains("cajetin")) {
+                return fact.key().equals("apartments_key_box");
+            }
+            boolean genericSchedule = normalized.contains("horario")
+                    || normalized.contains("schedule");
+            boolean wantsCheckIn = normalized.contains("entrada")
+                    || normalized.contains("check in")
+                    || normalized.contains("llegada")
+                    || normalized.contains("arrival")
+                    || genericSchedule;
+            boolean wantsCheckOut = normalized.contains("salida")
+                    || normalized.contains("check out");
+            if (genericSchedule || (wantsCheckIn && wantsCheckOut)) {
+                return fact.key().endsWith("_check_in") || fact.key().endsWith("_check_out");
+            }
+            if (wantsCheckIn) {
+                return fact.key().endsWith("_check_in");
+            }
+            if (wantsCheckOut) {
+                return fact.key().endsWith("_check_out");
+            }
+        }
+        if (service) {
+            if (normalized.contains("desayuno") || normalized.contains("breakfast")) {
+                return fact.key().endsWith("_breakfast");
+            }
+            if (normalized.contains("fibra") || normalized.contains("fiber")
+                    || normalized.contains("internet") || normalized.contains("wifi")) {
+                return fact.key().equals("fiber_optic_internet");
+            }
+            if (normalized.contains("aparcam") || normalized.contains("parking")) {
+                return fact.key().equals("free_adjacent_parking");
+            }
+            if (normalized.contains("servicio") || normalized.contains("service")) {
+                return fact.category() == com.diegus.chatbotlallastra.domain.model.GuestInformationCategory.SERVICE;
+            }
+        }
+        if (transport) {
+            return fact.key().equals("hotel_transport");
+        }
+        if (policy) {
+            return fact.category() == com.diegus.chatbotlallastra.domain.model.GuestInformationCategory.POLICY;
+        }
+        return false;
+    }
+
+    private boolean isLateArrivalQuestion(String normalized) {
+        return normalized.contains("after 20")
+                || normalized.contains("despues de las 20")
+                || normalized.contains("late arrival")
+                || normalized.contains("arrive late")
+                || normalized.contains("llegar tarde")
+                || normalized.contains("llego tarde")
+                || normalized.contains("llegada tarde")
+                || normalized.contains("mas tarde");
+    }
+
+    private List<NearbyRecommendation> selectRecommendations(
+            String question,
+            List<NearbyRecommendation> recommendations) {
+        String normalized = normalize(question);
+        RecommendationKind kind = null;
+        if (normalized.contains("restaurante") || normalized.contains("restaurant")
+                || normalized.contains("comer") || normalized.contains("eat")
+                || normalized.contains("cenar") || normalized.contains("dinner")
+                || normalized.contains("bar")) {
+            kind = RecommendationKind.RESTAURANT;
+        } else if (normalized.contains("playa") || normalized.contains("beach")) {
+            kind = RecommendationKind.BEACH;
+        } else if (normalized.contains("bufon") || normalized.contains("attraction")
+                || normalized.contains("atraccion")) {
+            kind = RecommendationKind.ATTRACTION;
+        } else if (normalized.contains("cerca") || normalized.contains("nearby")
+                || normalized.contains("recomend")) {
+            return recommendations;
+        }
+        if (kind == null) {
+            return List.of();
+        }
+        RecommendationKind selectedKind = kind;
+        return recommendations.stream()
+                .filter(recommendation -> recommendation.kind() == selectedKind)
+                .toList();
+    }
+
+    private String formatRecommendation(NearbyRecommendation recommendation, Locale language) {
+        StringBuilder result = new StringBuilder(recommendation.name())
+                .append(": ").append(recommendation.description(language));
+        if (recommendation.walkingMinutes() != null) {
+            result.append(isSpanish(language)
+                    ? " Aproximadamente a " + recommendation.walkingMinutes() + " minutos andando."
+                    : " Approximately a " + recommendation.walkingMinutes() + "-minute walk away.");
+        }
+        if (recommendation.label() != null) {
+            result.append(isSpanish(language) ? " [" : " [")
+                    .append(formatRecommendationLabel(recommendation.label(), language))
+                    .append(']');
+        }
+        if (recommendation.locationContext() != null
+                && !recommendation.description(language).contains(recommendation.locationContext())) {
+            result.append(isSpanish(language)
+                    ? " Ubicación: " + recommendation.locationContext() + "."
+                    : " Location: " + recommendation.locationContext() + ".");
+        }
+        return result.toString();
+    }
+
+    private String formatRecommendationLabel(RecommendationLabel label, Locale language) {
+        if (!isSpanish(language)) {
+            return label == RecommendationLabel.HOTEL_RECOMMENDATION
+                    ? "hotel recommendation" : "special recommendation";
+        }
+        return label == RecommendationLabel.HOTEL_RECOMMENDATION
+                ? "recomendación del hotel" : "recomendación especial";
+    }
+
+    private void appendLine(StringBuilder answer, String line) {
+        if (!answer.isEmpty()) {
+            answer.append('\n');
+        }
+        answer.append(line);
     }
 
     private String formatRoomEvidence(CatalogRoom room) {

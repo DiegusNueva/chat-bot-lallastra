@@ -85,6 +85,32 @@ class ChatControllerIntegrationTest {
     }
 
     @Test
+    void exposesGroundedCatalogServiceAnswersAndLateArrivalQualification() throws Exception {
+        when(useCase.answer(any(UUID.class), eq("¿Qué pasa si llego después de las 20:00?"),
+                eq(AccommodationId.HOTEL_RURAL), isNull(), isNull(), isNull(), isNull(),
+                eq(Locale.forLanguageTag("es"))))
+                .thenReturn(new GuestReply(
+                        "Si llegas después de las 20:00, debes contactar con el establecimiento. "
+                                + "La llegada tardía no está garantizada.",
+                        List.of(new SourceAttribution(
+                                SourceType.PROPERTY_CATALOG, "Catálogo de alojamientos", null)),
+                        true,
+                        false));
+
+        mockMvc.perform(post("/api/v1/chat")
+                        .header("Accept-Language", "es")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request("¿Qué pasa si llego después de las 20:00?", "hotel-rural")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answer").value(
+                        "Si llegas después de las 20:00, debes contactar con el establecimiento. "
+                                + "La llegada tardía no está garantizada."))
+                .andExpect(jsonPath("$.sources[0].type").value("property-catalog"))
+                .andExpect(jsonPath("$.grounded").value(true))
+                .andExpect(jsonPath("$.fallback").value(false));
+    }
+
+    @Test
     void missingAccommodationReceivesALocalizedClarificationWithoutPropertyEvidence() throws Exception {
         when(useCase.answer(any(UUID.class), eq("Do you have parking?"), isNull(), isNull(), isNull(), isNull(),
                 isNull(), eq(Locale.ENGLISH)))

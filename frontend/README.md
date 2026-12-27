@@ -23,6 +23,13 @@ npm run build
 npm run typecheck
 ```
 
+## Container image
+
+The production image is built with `Dockerfile`, serves the Angular SPA on
+port `8080`, and exposes `/healthz` for Kubernetes probes. In the development
+cluster, the shared Ingress serves the frontend from `/` and routes `/api` and
+`/actuator` to the Spring Boot backend.
+
 ## Privacy and storage
 
 Only the opaque session identifier is stored in `localStorage` under

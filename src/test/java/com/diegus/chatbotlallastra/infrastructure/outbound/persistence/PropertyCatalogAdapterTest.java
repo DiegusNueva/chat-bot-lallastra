@@ -1,7 +1,9 @@
 package com.diegus.chatbotlallastra.infrastructure.outbound.persistence;
 
 import com.diegus.chatbotlallastra.domain.model.AccommodationId;
+import com.diegus.chatbotlallastra.domain.model.GuestInformationCategory;
 import com.diegus.chatbotlallastra.domain.model.CatalogSeason;
+import com.diegus.chatbotlallastra.domain.model.RecommendationKind;
 import com.diegus.chatbotlallastra.domain.model.ReservationChannel;
 import com.diegus.chatbotlallastra.domain.model.ReservationChannelPolicy;
 import com.diegus.chatbotlallastra.domain.model.RoomConfiguration;
@@ -10,8 +12,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.sql.Timestamp;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -79,6 +84,101 @@ class PropertyCatalogAdapterTest {
 
         assertThat(new PropertyCatalogJdbcAdapter(jdbcTemplate)
                 .findApartments(AccommodationId.HOTEL_RURAL)).isEmpty();
+    }
+
+    @Test
+    void mapsConfiguredSeasonBoundaries() {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        when(jdbcTemplate.query(
+                org.mockito.ArgumentMatchers.contains("temporada_catalogo"),
+                org.mockito.ArgumentMatchers.<RowMapper<Object>>any()))
+                .thenAnswer(invocation -> {
+                    RowMapper<?> mapper = invocation.getArgument(1);
+                    ResultSet resultSet = mock(ResultSet.class);
+                    when(resultSet.getString("nombre")).thenReturn("ESPECIAL");
+                    when(resultSet.getInt("inicio_mes")).thenReturn(7);
+                    when(resultSet.getInt("inicio_dia")).thenReturn(15);
+                    when(resultSet.getInt("fin_mes")).thenReturn(8);
+                    when(resultSet.getInt("fin_dia")).thenReturn(31);
+                    return List.of(mapper.mapRow(resultSet, 0));
+                });
+
+        PropertyCatalogJdbcAdapter adapter = new PropertyCatalogJdbcAdapter(jdbcTemplate);
+
+        assertThat(adapter.findSeason(LocalDate.of(2027, 7, 15))).contains(CatalogSeason.ESPECIAL);
+        assertThat(adapter.findSeason(LocalDate.of(2027, 8, 31))).contains(CatalogSeason.ESPECIAL);
+        assertThat(adapter.findSeason(LocalDate.of(2027, 9, 1))).isEmpty();
+    }
+
+    @Test
+    void mapsPublishedGuestInformationAndKeepsRecommendationScope() throws SQLException {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        when(jdbcTemplate.query(
+                org.mockito.ArgumentMatchers.contains("guest_information_version"),
+                org.mockito.ArgumentMatchers.<RowMapper<Object>>any()))
+                .thenAnswer(invocation -> {
+                    RowMapper<?> mapper = invocation.getArgument(1);
+                    ResultSet resultSet = mock(ResultSet.class);
+                    when(resultSet.getLong("id")).thenReturn(1L);
+                    when(resultSet.getString("version")).thenReturn("2.0.0");
+                    when(resultSet.getString("status")).thenReturn("PUBLISHED");
+                    when(resultSet.getTimestamp("published_at"))
+                            .thenReturn(Timestamp.from(Instant.parse("2026-12-27T12:00:00Z")));
+                    return List.of(mapper.mapRow(resultSet, 0));
+                });
+        when(jdbcTemplate.query(
+                org.mockito.ArgumentMatchers.contains("accommodation_fact"),
+                org.mockito.ArgumentMatchers.<RowMapper<Object>>any(),
+                org.mockito.ArgumentMatchers.eq(1L),
+                org.mockito.ArgumentMatchers.eq("HOTEL")))
+                .thenAnswer(invocation -> {
+                    RowMapper<?> mapper = invocation.getArgument(1);
+                    ResultSet resultSet = mock(ResultSet.class);
+                    when(resultSet.getString("fact_key")).thenReturn("hotel_pets");
+                    when(resultSet.getString("category")).thenReturn("POLICY");
+                    when(resultSet.getString("accommodation_scope")).thenReturn("HOTEL");
+                    when(resultSet.getString("title_es")).thenReturn("Mascotas en el hotel");
+                    when(resultSet.getString("title_en")).thenReturn("Pets at the hotel");
+                    when(resultSet.getString("content_es"))
+                            .thenReturn("En el hotel no se admiten mascotas.");
+                    when(resultSet.getString("content_en")).thenReturn("The hotel does not allow pets.");
+                    when(resultSet.getInt("sort_order")).thenReturn(20);
+                    return List.of(mapper.mapRow(resultSet, 0));
+                });
+        when(jdbcTemplate.query(
+                org.mockito.ArgumentMatchers.contains("nearby_recommendation"),
+                org.mockito.ArgumentMatchers.<RowMapper<Object>>any(),
+                org.mockito.ArgumentMatchers.eq(1L),
+                org.mockito.ArgumentMatchers.eq("HOTEL")))
+                .thenAnswer(invocation -> {
+                    RowMapper<?> mapper = invocation.getArgument(1);
+                    ResultSet resultSet = mock(ResultSet.class);
+                    when(resultSet.getString("recommendation_key")).thenReturn("hotel_cuevas_del_mar");
+                    when(resultSet.getString("accommodation_scope")).thenReturn("HOTEL");
+                    when(resultSet.getString("kind")).thenReturn("BEACH");
+                    when(resultSet.getString("name")).thenReturn("Cuevas del Mar");
+                    when(resultSet.getString("description_es")).thenReturn("Playa cercana al hotel.");
+                    when(resultSet.getString("description_en")).thenReturn("A beach near the hotel.");
+                    when(resultSet.getObject("walking_minutes")).thenReturn(null);
+                    when(resultSet.getString("recommendation_label")).thenReturn(null);
+                    when(resultSet.getString("location_context")).thenReturn(null);
+                    when(resultSet.getInt("sort_order")).thenReturn(30);
+                    return List.of(mapper.mapRow(resultSet, 0));
+                });
+
+        var catalog = new PropertyCatalogJdbcAdapter(jdbcTemplate)
+                .findGuestInformation(AccommodationId.HOTEL_RURAL)
+                .orElseThrow();
+
+        assertThat(catalog.version().version()).isEqualTo("2.0.0");
+        assertThat(catalog.facts()).singleElement().satisfies(fact -> {
+            assertThat(fact.category()).isEqualTo(GuestInformationCategory.POLICY);
+            assertThat(fact.contentEs()).contains("no se admiten");
+        });
+        assertThat(catalog.recommendations()).singleElement().satisfies(recommendation -> {
+            assertThat(recommendation.kind()).isEqualTo(RecommendationKind.BEACH);
+            assertThat(recommendation.accommodation()).isEqualTo(AccommodationId.HOTEL_RURAL);
+        });
     }
 
     private static Object mapRoomRow(
