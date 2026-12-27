@@ -5,6 +5,9 @@ description: "Implementation tasks for hotel booking channel rules"
 
 # Tasks: Hotel Booking Channel Rules
 
+> **Historical task set:** Completed against the pre-V12 catalog. The current implementation
+> must apply the forward-only V12 retirement migration and its updated runtime behavior.
+
 **Input**: Design documents from `/specs/003-hotel-booking-channel-rules/`
 
 **Prerequisites**: `plan.md`, `spec.md`, `research.md`, `data-model.md`,

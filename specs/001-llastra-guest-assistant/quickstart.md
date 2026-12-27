@@ -153,11 +153,22 @@ database used by `lallastra-pg`, and set both `BOOKING_MCP_ENABLED=false` and
 seed migrations after the existing session and vector-store migrations. No Booking or Mister
 Plan credentials are needed for catalog questions.
 
+The current catalog also includes Flyway V12. After it is applied, catalog queries must not
+return the Golpeceri apartment or Rosa room, and the assistant must not offer either unit as a
+reservation route or list either name as a current catalog option. Earlier migration files
+remain unchanged.
+
 Verify that catalog-backed answers cite `property-catalog` and can report persisted
 accommodation details, room base rates, apartment nightly rates, and supplements separately.
 For a date-specific price query with a configured season mapping, the answer must calculate
-the number of nights and show the subtotal without VAT, the configured VAT amount, and the
-final total with VAT. If a date has no season mapping, the assistant must not invent a rate.
+the number of nights and show the nightly base rate, each supplement, the subtotal without VAT,
+the configured VAT amount, and the final total with VAT. If a date has no season mapping or an
+extra-bed rule is missing, the assistant must not invent an amount.
+
+For example, for La Aldea from 03/08/2027 to 17/08/2027, two adults and one extra bed, the
+catalog-backed calculation is 14 nights at 130.00 EUR plus 20.00 EUR per night for the extra
+bed: 2,100.00 EUR before VAT, 210.00 EUR VAT at 10%, and 2,310.00 EUR including VAT.
+
 It must not report a room's static `disponible` value as stay-date availability. Availability
 for requested dates still requires an enabled operational source; otherwise the assistant uses
 the configured safe fallback.

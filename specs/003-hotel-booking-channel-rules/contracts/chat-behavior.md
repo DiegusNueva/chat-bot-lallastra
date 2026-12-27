@@ -1,5 +1,9 @@
 # Chat Behavior Contract: Hotel Booking Channel Rules
 
+> **Historical contract:** V12 supersedes the Rosa and Golpeceri rows below. They are retired
+> from the active catalog, so current responses must clarify that those units are unknown or
+> unavailable in the current catalog without exposing historical reservation policies.
+
 ## Public endpoint
 
 The existing `POST /api/v1/chat` endpoint remains the only public interface. The request and

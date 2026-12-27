@@ -1,5 +1,8 @@
 # Specification Quality Checklist: Hotel Booking Channel Rules
 
+> **Historical checklist:** This checklist validates the pre-V12 specification. V12 supersedes
+> its Rosa and Golpeceri reservation-policy requirements for the active catalog.
+
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-23
 **Feature**: [spec.md](../spec.md)

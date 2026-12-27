@@ -1,5 +1,9 @@
 # Quickstart: Hotel Booking Channel Rules
 
+> **Historical quickstart:** The pre-V12 negative-policy scenarios for Rosa and Golpeceri are
+> retained for traceability only. Current validation must confirm that V12 removes both units
+> from catalog results and that the assistant does not offer either unit as reservable.
+
 ## Prerequisites
 
 * Java 25 and Maven Wrapper available.

@@ -70,6 +70,20 @@ Known answers are attributed as `property-catalog`; the public route remains
 `/api/v1/chat`. Hotel arrival after 20:00 is qualified as requiring contact
 with the establishment and is never presented as guaranteed.
 
+Date-based price questions use the configured seasonal calendar and return the nightly
+base rate, extra-bed or occupancy supplements, the subtotal without VAT, the configured VAT,
+and the final price including VAT. A complete request such as “Queremos ir a La Aldea del
+3 de agosto al 17 con una cama supletoria” infers the next upcoming year when it is omitted
+and keeps the extra-bed supplement separate in the calculation.
+
+### Active catalog inventory (V12)
+
+Flyway migration V12 removes the Golpeceri apartment and Rosa room from the active catalog,
+including their rates, configurations and reservation-channel policies. They must not appear
+in catalog evidence, reservation guidance or clarification lists. Historical migrations keep
+their original seed data for migration reproducibility; the current runtime catalog is the
+source of truth.
+
 ### Run the frontend
 
 From `frontend/`:

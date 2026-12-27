@@ -4,6 +4,9 @@
 
 **Input**: Feature specification from `/specs/003-hotel-booking-channel-rules/spec.md`
 
+> **Historical plan:** Superseded by Flyway V12 for the active catalog. Rosa and Golpeceri
+> remain only in historical migration/design context and are no longer runtime units.
+
 ## Summary
 
 Persist the approved room configurations and reservation-channel policies as catalog data,
