@@ -76,13 +76,13 @@ and the final price including VAT. A complete request such as “Queremos ir a L
 3 de agosto al 17 con una cama supletoria” infers the next upcoming year when it is omitted
 and keeps the extra-bed supplement separate in the calculation.
 
-### Active catalog inventory (V12)
+### Active catalog inventory (V12/V13)
 
 Flyway migration V12 removes the Golpeceri apartment and Rosa room from the active catalog,
 including their rates, configurations and reservation-channel policies. They must not appear
 in catalog evidence, reservation guidance or clarification lists. Historical migrations keep
 their original seed data for migration reproducibility; the current runtime catalog is the
-source of truth.
+source of truth. V13 corrects the active capacity of El Corral to four guests.
 
 ### Run the frontend
 

@@ -37,10 +37,10 @@ class PropertyCatalogJdbcAdapterIntegrationTest {
         assertThat(jdbcTemplate.queryForList("""
                 SELECT version
                 FROM flyway_schema_history
-                WHERE version IN ('5', '6', '7', '8', '9', '10', '11', '12')
+                WHERE version IN ('5', '6', '7', '8', '9', '10', '11', '12', '13')
                 ORDER BY CAST(version AS INTEGER)
                 """, String.class)).containsExactly(
-                "5", "6", "7", "8", "9", "10", "11", "12");
+                "5", "6", "7", "8", "9", "10", "11", "12", "13");
 
         PropertyCatalogJdbcAdapter adapter = new PropertyCatalogJdbcAdapter(jdbcTemplate);
         var rooms = adapter.findRooms(AccommodationId.HOTEL_RURAL);
@@ -71,6 +71,11 @@ class PropertyCatalogJdbcAdapterIntegrationTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(laAldeaSpecialRate.extraBedSupplement()).isEqualByComparingTo("20.00");
+        var elCorral = apartments.stream()
+                .filter(apartment -> apartment.name().equals("El Corral"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(elCorral.capacity()).isEqualTo(4);
 
         var hotelInformation = adapter.findGuestInformation(AccommodationId.HOTEL_RURAL).orElseThrow();
         assertThat(hotelInformation.version().version()).isEqualTo("2.0.0");
