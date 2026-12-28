@@ -288,16 +288,27 @@ button:disabled {
   right: 1.25rem;
   bottom: 1.25rem;
   z-index: 10;
-  display: grid;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 2.75rem;
   height: 2.75rem;
-  place-items: center;
+  padding: 0;
   border: 1px solid #b5c8bb;
   border-radius: 50%;
   background: #fff;
   color: #356b58;
   box-shadow: 0 0.25rem 0.8rem #25362e26;
   font-size: 1.35rem;
+  line-height: 1;
+}
+
+.scroll-top-button > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
   line-height: 1;
 }
 
