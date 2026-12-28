@@ -181,6 +181,7 @@ public final class AnswerKnowledgeQuestionUseCase {
                 "azul", "verde", "amarilla", "roja", "ducha", "hidro",
                 "mascot", "pet", "estancia", "stay", "noches", "nights",
                 "cancel", "importe", "minimum reservation", "desayuno", "breakfast",
+                "fumar", "fumador", "tabaco", "cigarrillo", "smoke", "smoking", "cigarette",
                 "entrada", "salida", "check in", "check-in", "check out", "check-out",
                 "llegada", "arrival", "after 20", "late arrival", "arrive late",
                 "horario", "schedule", "llave", "key", "cajetin",
@@ -316,6 +317,7 @@ public final class AnswerKnowledgeQuestionUseCase {
         String normalized = normalize(question);
         return normalized.contains("mascot")
                 || normalized.contains("pet")
+                || isSmokingQuestion(normalized)
                 || normalized.contains("estancia")
                 || normalized.contains("minimum stay")
                 || normalized.contains("noches")
@@ -382,6 +384,7 @@ public final class AnswerKnowledgeQuestionUseCase {
         String normalized = normalize(question);
         boolean policy = normalized.contains("mascot")
                 || normalized.contains("pet")
+                || isSmokingQuestion(normalized)
                 || normalized.contains("estancia")
                 || normalized.contains("minimum stay")
                 || normalized.contains("noches")
@@ -431,6 +434,9 @@ public final class AnswerKnowledgeQuestionUseCase {
             boolean transport) {
         if (normalized.contains("mascot") || normalized.contains("pet")) {
             return fact.key().endsWith("_pets");
+        }
+        if (isSmokingQuestion(normalized)) {
+            return fact.key().equals("smoking_policy");
         }
         if (normalized.contains("cancel")) {
             return fact.key().equals("free_cancellation");
@@ -502,6 +508,15 @@ public final class AnswerKnowledgeQuestionUseCase {
                 || normalized.contains("llego tarde")
                 || normalized.contains("llegada tarde")
                 || normalized.contains("mas tarde");
+    }
+
+    private boolean isSmokingQuestion(String normalized) {
+        return normalized.contains("fumar")
+                || normalized.contains("fumador")
+                || normalized.contains("tabaco")
+                || normalized.contains("cigarrillo")
+                || normalized.contains("smok")
+                || normalized.contains("cigarette");
     }
 
     private List<NearbyRecommendation> selectRecommendations(

@@ -64,7 +64,7 @@ The backend exposes the guest chat API on `/api/v1/chat`.
 ### Guest information catalog v2.0.0
 
 The versioned PostgreSQL catalog provides grounded Spanish and English answers
-for minimum stays, pet rules, check-in/check-out, breakfast, late arrival,
+for minimum stays, pet rules, smoking restrictions, check-in/check-out, breakfast, late arrival,
 internet, parking, transport, restaurants, beaches and nearby attractions.
 Known answers are attributed as `property-catalog`; the public route remains
 `/api/v1/chat`. Hotel arrival after 20:00 is qualified as requiring contact

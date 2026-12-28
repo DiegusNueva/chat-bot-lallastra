@@ -132,6 +132,10 @@ class SpringAiIntentClassificationAdapterTest {
 
         GuestIntent petPolicy = adapter(model).classify(
                 "¿Se admiten mascotas en los apartamentos?", Locale.forLanguageTag("es"));
+        GuestIntent hotelSmoking = adapter(model).classify(
+                "¿Se puede fumar en las habitaciones del hotel?", Locale.forLanguageTag("es"));
+        GuestIntent apartmentSmoking = adapter(model).classify(
+                "Can I smoke inside the apartments?", Locale.ENGLISH);
         GuestIntent schedule = adapter(model).classify(
                 "What time is check-in for the apartments?", Locale.ENGLISH);
         GuestIntent restaurants = adapter(model).classify(
@@ -139,6 +143,10 @@ class SpringAiIntentClassificationAdapterTest {
 
         assertThat(petPolicy.type()).isEqualTo(GuestIntent.Type.INFORMATION);
         assertThat(petPolicy.accommodation()).isEqualTo(AccommodationId.APARTAMENTOS);
+        assertThat(hotelSmoking.type()).isEqualTo(GuestIntent.Type.INFORMATION);
+        assertThat(hotelSmoking.accommodation()).isEqualTo(AccommodationId.HOTEL_RURAL);
+        assertThat(apartmentSmoking.type()).isEqualTo(GuestIntent.Type.INFORMATION);
+        assertThat(apartmentSmoking.accommodation()).isEqualTo(AccommodationId.APARTAMENTOS);
         assertThat(schedule.type()).isEqualTo(GuestIntent.Type.INFORMATION);
         assertThat(schedule.accommodation()).isEqualTo(AccommodationId.APARTAMENTOS);
         assertThat(restaurants.type()).isEqualTo(GuestIntent.Type.INFORMATION);

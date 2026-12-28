@@ -37,10 +37,10 @@ class PropertyCatalogJdbcAdapterIntegrationTest {
         assertThat(jdbcTemplate.queryForList("""
                 SELECT version
                 FROM flyway_schema_history
-                WHERE version IN ('5', '6', '7', '8', '9', '10', '11', '12', '13')
+                WHERE version IN ('5', '6', '7', '8', '9', '10', '11', '12', '13', '14')
                 ORDER BY CAST(version AS INTEGER)
                 """, String.class)).containsExactly(
-                "5", "6", "7", "8", "9", "10", "11", "12", "13");
+                "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
 
         PropertyCatalogJdbcAdapter adapter = new PropertyCatalogJdbcAdapter(jdbcTemplate);
         var rooms = adapter.findRooms(AccommodationId.HOTEL_RURAL);
@@ -82,8 +82,15 @@ class PropertyCatalogJdbcAdapterIntegrationTest {
         assertThat(hotelInformation.facts())
                 .extracting(fact -> fact.key())
                 .contains("minimum_stay_high_season", "hotel_pets", "hotel_late_arrival",
-                        "hotel_transport", "fiber_optic_internet", "free_adjacent_parking")
+                        "hotel_transport", "fiber_optic_internet", "free_adjacent_parking",
+                        "smoking_policy")
                 .doesNotContain("apartments_pets", "apartments_key_box");
+        assertThat(hotelInformation.facts())
+                .anySatisfy(fact -> {
+                    assertThat(fact.key()).isEqualTo("smoking_policy");
+                    assertThat(fact.content(java.util.Locale.forLanguageTag("es")))
+                            .contains("terraza exterior");
+                });
         assertThat(hotelInformation.recommendations())
                 .hasSize(6)
                 .allSatisfy(recommendation ->
@@ -100,7 +107,8 @@ class PropertyCatalogJdbcAdapterIntegrationTest {
         assertThat(apartmentInformation.facts())
                 .extracting(fact -> fact.key())
                 .contains("minimum_stay_high_season", "apartments_pets", "apartments_key_box",
-                        "apartments_bufones", "fiber_optic_internet", "free_adjacent_parking")
+                        "apartments_bufones", "fiber_optic_internet", "free_adjacent_parking",
+                        "smoking_policy")
                 .doesNotContain("hotel_pets", "hotel_late_arrival");
         assertThat(apartmentInformation.recommendations())
                 .hasSize(7)

@@ -218,6 +218,49 @@ class AnswerKnowledgeQuestionUseCaseTest {
     }
 
     @Test
+    void answersSmokingPolicyForHotelAndApartmentsFromVersionedCatalogFacts() {
+        PropertyCatalogPort catalog = mock(PropertyCatalogPort.class);
+        when(catalog.findGuestInformation(any())).thenReturn(
+                Optional.of(new GuestInformationCatalog(
+                        informationVersion(),
+                        List.of(new AccommodationFact(
+                                "smoking_policy",
+                                GuestInformationCategory.POLICY,
+                                AccommodationScope.BOTH,
+                                "Política sobre fumar",
+                                "Smoking policy",
+                                "Solo se puede fumar en la terraza exterior; no se permite fumar "
+                                        + "en las habitaciones del hotel ni dentro de los apartamentos.",
+                                "Smoking is only allowed on the outdoor terrace; smoking is not "
+                                        + "permitted in hotel rooms or inside the apartments.",
+                                32)),
+                        List.of())));
+        useCase = new AnswerKnowledgeQuestionUseCase(searchPort, chatModel, fallbackService, catalog);
+
+        GuestReply hotel = useCase.answer(
+                "¿Se puede fumar en las habitaciones del hotel?",
+                AccommodationId.HOTEL_RURAL,
+                Locale.forLanguageTag("es"));
+        GuestReply apartments = useCase.answer(
+                "Can I smoke inside the apartments?",
+                AccommodationId.APARTAMENTOS,
+                Locale.ENGLISH);
+
+        assertThat(hotel.answer()).contains(
+                "Solo se puede fumar en la terraza exterior",
+                "no se permite fumar en las habitaciones del hotel");
+        assertThat(apartments.answer()).contains(
+                "Smoking is only allowed on the outdoor terrace",
+                "not permitted in hotel rooms");
+        assertThat(List.of(hotel, apartments)).allSatisfy(reply -> {
+            assertThat(reply.grounded()).isTrue();
+            assertThat(reply.sources()).extracting(SourceAttribution::type)
+                    .containsExactly(SourceType.PROPERTY_CATALOG);
+        });
+        org.mockito.Mockito.verifyNoInteractions(chatModel, searchPort);
+    }
+
+    @Test
     void answersPoliciesWithExactConstraintsInBothAccommodationScopes() {
         PropertyCatalogPort catalog = mock(PropertyCatalogPort.class);
         when(catalog.findGuestInformation(any())).thenReturn(Optional.of(new GuestInformationCatalog(
