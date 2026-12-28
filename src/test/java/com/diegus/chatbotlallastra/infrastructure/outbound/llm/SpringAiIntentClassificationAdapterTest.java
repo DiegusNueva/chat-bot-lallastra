@@ -91,6 +91,20 @@ class SpringAiIntentClassificationAdapterTest {
     }
 
     @Test
+    void routesDurationPriceQuestionsAndRecognizesAbbreviatedExtraBedWording() {
+        ChatModelPort model = mock(ChatModelPort.class);
+
+        GuestIntent intent = adapter(model).classify(
+                "Quiero saber cuánto me cuestan 3 noches con una supletoria en la habitación amarilla",
+                Locale.forLanguageTag("es"));
+
+        assertThat(intent.type()).isEqualTo(GuestIntent.Type.INFORMATION);
+        assertThat(intent.accommodation()).isEqualTo(AccommodationId.HOTEL_RURAL);
+        assertThat(intent.extraBed()).isTrue();
+        verifyNoInteractions(model);
+    }
+
+    @Test
     void infersTheNextYearAndTwoAdultsForAnExtraBedStayWithoutAnExplicitYear() {
         ChatModelPort model = mock(ChatModelPort.class);
         SpringAiIntentClassificationAdapter adapter = new SpringAiIntentClassificationAdapter(

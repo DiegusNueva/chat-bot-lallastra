@@ -36,12 +36,13 @@ public final class SpringAiIntentClassificationAdapter implements IntentClassifi
     private static final Set<String> CATALOG_TERMS = Set.of(
             "alojamiento", "hotel", "hotel rural", "apartamento", "apartamentos",
             "precio", "precios", "tarifa", "tarifas", "coste", "costes",
-            "cuanto cuesta", "cuanto cuestan", "price", "prices", "rate", "rates", "cost",
+            "cuanto cuesta", "cuanto cuestan", "cuanto me cuesta", "cuanto me cuestan",
+            "price", "prices", "rate", "rates", "cost",
             "habitacion", "habitaciones", "room", "rooms", "temporada", "temporadas",
             "season", "seasons", "capacidad", "capacity", "cama", "camas", "bed", "beds",
             "booking", "mister plan", "canal", "channel",
             "mascota", "mascotas", "pet", "pets", "estancia", "stay", "noches", "nights",
-            "cancelacion", "cancellation", "importe", "minimum reservation",
+            "supletoria", "cancelacion", "cancellation", "importe", "minimum reservation",
             "desayuno", "breakfast", "entrada", "salida", "check in", "check out",
             "llegada", "arrival", "horario", "schedule", "llave", "key", "cajetin",
             "despues de las 20", "after 20", "llegar tarde", "llego tarde",
@@ -442,6 +443,7 @@ public final class SpringAiIntentClassificationAdapter implements IntentClassifi
         return normalized.contains("cama supletoria")
                 || normalized.contains("cama extra")
                 || normalized.contains("cama adicional")
+                || normalized.contains("supletoria")
                 || normalized.contains("extra bed")
                 || normalized.contains("additional bed")
                 || normalized.contains("rollaway bed");

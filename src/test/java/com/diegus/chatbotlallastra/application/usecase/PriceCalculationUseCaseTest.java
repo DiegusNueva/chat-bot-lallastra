@@ -1,13 +1,19 @@
 package com.diegus.chatbotlallastra.application.usecase;
 
 import com.diegus.chatbotlallastra.domain.model.AccommodationId;
+import com.diegus.chatbotlallastra.domain.model.AccommodationFact;
+import com.diegus.chatbotlallastra.domain.model.AccommodationScope;
 import com.diegus.chatbotlallastra.domain.model.CatalogApartment;
 import com.diegus.chatbotlallastra.domain.model.CatalogSeason;
+import com.diegus.chatbotlallastra.domain.model.GuestInformationCatalog;
+import com.diegus.chatbotlallastra.domain.model.GuestInformationCategory;
+import com.diegus.chatbotlallastra.domain.model.InformationVersion;
 import com.diegus.chatbotlallastra.domain.model.SourceAttribution;
 import com.diegus.chatbotlallastra.domain.port.out.PropertyCatalogPort;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
@@ -63,6 +69,20 @@ class PriceCalculationUseCaseTest {
         assertThat(new PriceCalculationUseCase(catalog, new BigDecimal("0.10")).answer(
                 "¿Cuál es el precio?",
                 AccommodationId.APARTAMENTOS,
+                null,
+                null,
+                null,
+                List.of(),
+                Locale.forLanguageTag("es"))).isEmpty();
+    }
+
+    @Test
+    void leavesMinimumStayPolicyQuestionsForTheGuestInformationFlow() {
+        PropertyCatalogPort catalog = mock(PropertyCatalogPort.class);
+
+        assertThat(new PriceCalculationUseCase(catalog, new BigDecimal("0.10")).answer(
+                "¿Cuál es la estancia mínima de 4 noches en temporada alta?",
+                AccommodationId.HOTEL_RURAL,
                 null,
                 null,
                 null,
@@ -134,5 +154,109 @@ class PriceCalculationUseCaseTest {
                 List.of(),
                 true,
                 Locale.forLanguageTag("es"))).isEmpty();
+    }
+
+    @Test
+    void calculatesRoomDurationUsingExplicitSeasonAndIncludesFinalVat() {
+        PropertyCatalogPort catalog = mock(PropertyCatalogPort.class);
+        when(catalog.findApartments(AccommodationId.APARTAMENTOS)).thenReturn(List.of());
+        when(catalog.findRooms(AccommodationId.HOTEL_RURAL)).thenReturn(List.of(
+                new com.diegus.chatbotlallastra.domain.model.CatalogRoom(
+                        104,
+                        "Amarilla",
+                        true,
+                        "Doble",
+                        true,
+                        List.of(new com.diegus.chatbotlallastra.domain.model.SeasonalRoomRate(
+                                CatalogSeason.ALTA,
+                                new BigDecimal("90.00"),
+                                new BigDecimal("25.00"))))));
+
+        var reply = new PriceCalculationUseCase(catalog, new BigDecimal("0.10")).answer(
+                "Quiero saber cuánto me cuestan 3 noches en temporada alta con una supletoria "
+                        + "en la habitación amarilla",
+                AccommodationId.HOTEL_RURAL,
+                null,
+                null,
+                null,
+                List.of(),
+                Locale.forLanguageTag("es"));
+
+        assertThat(reply).isPresent();
+        assertThat(reply.orElseThrow().answer()).contains(
+                "3 noches",
+                "90,00 €/noche",
+                "25,00 €/noche",
+                "Total sin IVA: 345,00 €",
+                "IVA (10%): 34,50 €",
+                "Precio final con IVA: 379,50 €");
+    }
+
+    @Test
+    void explainsThatDatesOrSeasonAreRequiredForDurationOnlyPriceQuestions() {
+        PropertyCatalogPort catalog = mock(PropertyCatalogPort.class);
+        when(catalog.findGuestInformation(AccommodationId.HOTEL_RURAL)).thenReturn(Optional.empty());
+
+        var reply = new PriceCalculationUseCase(catalog, new BigDecimal("0.10")).answer(
+                "Quiero saber cuánto me cuestan 3 noches con una supletoria en la habitación amarilla",
+                AccommodationId.HOTEL_RURAL,
+                null,
+                null,
+                null,
+                List.of(),
+                Locale.forLanguageTag("es"));
+
+        assertThat(reply).isPresent();
+        assertThat(reply.orElseThrow().answer())
+                .contains("fechas de entrada y salida", "temporada")
+                .doesNotContain("Total sin IVA");
+    }
+
+    @Test
+    void warnsWhenAHighSeasonDurationIsShorterThanTheCatalogMinimum() {
+        PropertyCatalogPort catalog = mock(PropertyCatalogPort.class);
+        when(catalog.findApartments(AccommodationId.APARTAMENTOS)).thenReturn(List.of());
+        when(catalog.findRooms(AccommodationId.HOTEL_RURAL)).thenReturn(List.of(
+                new com.diegus.chatbotlallastra.domain.model.CatalogRoom(
+                        104,
+                        "Amarilla",
+                        true,
+                        "Doble",
+                        true,
+                        List.of(new com.diegus.chatbotlallastra.domain.model.SeasonalRoomRate(
+                                CatalogSeason.ALTA,
+                                new BigDecimal("90.00"),
+                                new BigDecimal("25.00"))))));
+        when(catalog.findGuestInformation(AccommodationId.HOTEL_RURAL)).thenReturn(
+                Optional.of(new GuestInformationCatalog(
+                        new InformationVersion(
+                                1,
+                                "2.0.0",
+                                InformationVersion.Status.PUBLISHED,
+                                Instant.parse("2026-01-01T00:00:00Z")),
+                        List.of(new AccommodationFact(
+                                "minimum_stay_high_season",
+                                GuestInformationCategory.POLICY,
+                                AccommodationScope.BOTH,
+                                "Estancia mínima",
+                                "Minimum stay",
+                                "La estancia mínima en temporada alta es de 4 noches.",
+                                "The minimum stay in high season is 4 nights.",
+                                1)),
+                        List.of())));
+
+        var reply = new PriceCalculationUseCase(catalog, new BigDecimal("0.10")).answer(
+                "Quiero saber cuánto me cuestan 3 noches en temporada alta con una supletoria "
+                        + "en la habitación amarilla",
+                AccommodationId.HOTEL_RURAL,
+                null,
+                null,
+                null,
+                List.of(),
+                Locale.forLanguageTag("es"));
+
+        assertThat(reply).isPresent();
+        assertThat(reply.orElseThrow().answer())
+                .contains("3 noches no cumpliría esa condición");
     }
 }

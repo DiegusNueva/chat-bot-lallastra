@@ -24,10 +24,16 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class PriceCalculationUseCase {
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2);
+    private static final Pattern NIGHTS_PATTERN = Pattern.compile(
+            "\\b(\\d{1,2})\\s+(?:noche|noches|night|nights)\\b");
+    private static final Pattern POSITIVE_INTEGER_PATTERN = Pattern.compile("\\b(\\d+)\\b");
 
     private final PropertyCatalogPort propertyCatalog;
     private final BigDecimal vatRate;
@@ -61,13 +67,42 @@ public final class PriceCalculationUseCase {
             Boolean extraBed,
             Locale language) {
         if ((!isPriceQuestion(question) && !isStayQuoteQuestion(question))
-                || accommodation == null || checkIn == null || checkOut == null
-                || !checkOut.isAfter(checkIn) || language == null) {
+                || accommodation == null || language == null) {
             return Optional.empty();
         }
 
         List<Integer> safeChildrenAges = childrenAges == null ? List.of() : List.copyOf(childrenAges);
         boolean extraBedRequested = Boolean.TRUE.equals(extraBed) || containsExtraBed(question);
+        boolean hasValidDates = checkIn != null && checkOut != null && checkOut.isAfter(checkIn);
+        if (!hasValidDates) {
+            OptionalInt nights = extractNights(question);
+            if (nights.isEmpty()) {
+                return Optional.empty();
+            }
+            Optional<CatalogSeason> requestedSeason = extractSeason(question);
+            if (requestedSeason.isEmpty()) {
+                return Optional.of(new GuestReply(
+                        missingSeasonAnswer(nights.orElseThrow(), accommodation, language),
+                        List.of(catalogSource(language)),
+                        true,
+                        false));
+            }
+            CatalogSeason season = requestedSeason.orElseThrow();
+            List<PriceQuote> quotes = selectQuotesForSeason(
+                    question, accommodation, nights.orElseThrow(), season,
+                    adults, safeChildrenAges, extraBedRequested);
+            if (quotes.isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(new GuestReply(
+                    renderSeasonAnswer(
+                            quotes, nights.orElseThrow(), season, accommodation,
+                            adults, safeChildrenAges, language),
+                    List.of(catalogSource(language)),
+                    true,
+                    false));
+        }
+
         List<PriceQuote> quotes = selectQuotes(
                 question, accommodation, checkIn, checkOut, adults, safeChildrenAges, extraBedRequested);
         if (quotes.isEmpty()) {
@@ -76,10 +111,7 @@ public final class PriceCalculationUseCase {
 
         return Optional.of(new GuestReply(
                 renderAnswer(quotes, checkIn, checkOut, adults, safeChildrenAges, language),
-                List.of(new SourceAttribution(
-                        SourceType.PROPERTY_CATALOG,
-                        isSpanish(language) ? "Catálogo de alojamientos" : "Accommodation catalog",
-                        null)),
+                List.of(catalogSource(language)),
                 true,
                 false));
     }
@@ -137,6 +169,59 @@ public final class PriceCalculationUseCase {
         return quotes;
     }
 
+    private List<PriceQuote> selectQuotesForSeason(
+            String question,
+            AccommodationId accommodation,
+            int nights,
+            CatalogSeason season,
+            Integer adults,
+            List<Integer> childrenAges,
+            boolean extraBedRequested) {
+        List<CatalogApartment> apartments = propertyCatalog.findApartments(AccommodationId.APARTAMENTOS);
+        List<CatalogRoom> rooms = propertyCatalog.findRooms(AccommodationId.HOTEL_RURAL);
+        String normalizedQuestion = normalize(question);
+
+        List<CatalogApartment> matchingApartments = apartments.stream()
+                .filter(apartment -> containsToken(normalizedQuestion, normalize(apartment.name())))
+                .toList();
+        List<CatalogRoom> matchingRooms = rooms.stream()
+                .filter(room -> containsToken(normalizedQuestion, normalize(room.name())))
+                .toList();
+
+        List<PriceQuote> quotes = new ArrayList<>();
+        if (!matchingApartments.isEmpty()) {
+            matchingApartments.stream()
+                    .map(apartment -> calculateApartmentForSeason(
+                            apartment, nights, season, adults, childrenAges, extraBedRequested))
+                    .flatMap(Optional::stream)
+                    .forEach(quotes::add);
+            return quotes;
+        }
+        if (!matchingRooms.isEmpty()) {
+            matchingRooms.stream()
+                    .map(room -> calculateRoomForSeason(
+                            room, nights, season, adults, childrenAges, extraBedRequested))
+                    .flatMap(Optional::stream)
+                    .forEach(quotes::add);
+            return quotes;
+        }
+
+        if (accommodation == AccommodationId.APARTAMENTOS) {
+            apartments.stream()
+                    .map(apartment -> calculateApartmentForSeason(
+                            apartment, nights, season, adults, childrenAges, extraBedRequested))
+                    .flatMap(Optional::stream)
+                    .forEach(quotes::add);
+        } else if (accommodation == AccommodationId.HOTEL_RURAL) {
+            rooms.stream()
+                    .map(room -> calculateRoomForSeason(
+                            room, nights, season, adults, childrenAges, extraBedRequested))
+                    .flatMap(Optional::stream)
+                    .forEach(quotes::add);
+        }
+        return quotes;
+    }
+
     private Optional<PriceQuote> calculateApartment(
             CatalogApartment apartment,
             LocalDate checkIn,
@@ -165,6 +250,38 @@ public final class PriceCalculationUseCase {
             SeasonalApartmentRate seasonalRate = rate.orElseThrow();
             dailyPrices.add(new DailyPrice(
                     season.orElseThrow(),
+                    seasonalRate.nightlyPrice(),
+                    occupancySupplement,
+                    extraBedRequested ? seasonalRate.extraBedSupplement() : ZERO));
+        }
+        return Optional.of(toQuote(apartment.name(), dailyPrices));
+    }
+
+    private Optional<PriceQuote> calculateApartmentForSeason(
+            CatalogApartment apartment,
+            int nights,
+            CatalogSeason season,
+            Integer adults,
+            List<Integer> childrenAges,
+            boolean extraBedRequested) {
+        if (!isValidApartmentOccupancy(apartment, adults, childrenAges, extraBedRequested)) {
+            return Optional.empty();
+        }
+        Optional<SeasonalApartmentRate> rate = apartment.rates().stream()
+                .filter(candidate -> candidate.season() == season)
+                .findFirst();
+        if (rate.isEmpty()) {
+            return Optional.empty();
+        }
+
+        int guests = guestCount(adults, childrenAges);
+        BigDecimal occupancySupplement = guests >= 4
+                ? apartment.fourGuestSupplement() : ZERO;
+        SeasonalApartmentRate seasonalRate = rate.orElseThrow();
+        List<DailyPrice> dailyPrices = new ArrayList<>(nights);
+        for (int night = 0; night < nights; night++) {
+            dailyPrices.add(new DailyPrice(
+                    season,
                     seasonalRate.nightlyPrice(),
                     occupancySupplement,
                     extraBedRequested ? seasonalRate.extraBedSupplement() : ZERO));
@@ -201,6 +318,41 @@ public final class PriceCalculationUseCase {
             }
             dailyPrices.add(new DailyPrice(
                     season.orElseThrow(), rate.orElseThrow().basePrice(), ZERO, supplement));
+        }
+        return Optional.of(toQuote(room.name(), dailyPrices));
+    }
+
+    private Optional<PriceQuote> calculateRoomForSeason(
+            CatalogRoom room,
+            int nights,
+            CatalogSeason season,
+            Integer adults,
+            List<Integer> childrenAges,
+            boolean extraBedRequested) {
+        Optional<SeasonalRoomRate> rate = room.rates().stream()
+                .filter(candidate -> candidate.season() == season)
+                .findFirst();
+        if (rate.isEmpty()) {
+            return Optional.empty();
+        }
+
+        int guests = guestCount(adults, childrenAges);
+        BigDecimal supplement = ZERO;
+        if (extraBedRequested || guests > 2) {
+            if (guests > 3 || !room.permitsExtraBed()) {
+                return Optional.empty();
+            }
+            supplement = rate.orElseThrow().extraBedSupplement();
+        }
+
+        SeasonalRoomRate seasonalRate = rate.orElseThrow();
+        List<DailyPrice> dailyPrices = new ArrayList<>(nights);
+        for (int night = 0; night < nights; night++) {
+            dailyPrices.add(new DailyPrice(
+                    season,
+                    seasonalRate.basePrice(),
+                    ZERO,
+                    supplement));
         }
         return Optional.of(toQuote(room.name(), dailyPrices));
     }
@@ -256,12 +408,50 @@ public final class PriceCalculationUseCase {
             Locale language) {
         boolean spanish = isSpanish(language);
         long nights = ChronoUnit.DAYS.between(checkIn, checkOut);
-        StringBuilder answer = new StringBuilder(spanish
+        String heading = spanish
                 ? "Cálculo orientativo para " + formatDate(checkIn) + " a " + formatDate(checkOut)
                 + " (" + nights + " noches):"
                 : "Estimated calculation for " + formatDate(checkIn) + " to " + formatDate(checkOut)
-                + " (" + nights + " nights):");
+                + " (" + nights + " nights):";
+        return renderQuoteDetails(quotes, heading, adults, childrenAges, language);
+    }
 
+    private String renderSeasonAnswer(
+            List<PriceQuote> quotes,
+            int nights,
+            CatalogSeason season,
+            AccommodationId accommodation,
+            Integer adults,
+            List<Integer> childrenAges,
+            Locale language) {
+        boolean spanish = isSpanish(language);
+        String heading = spanish
+                ? "Cálculo orientativo para " + nights + " noches, temporada " + season + ":"
+                : "Estimated calculation for " + nights + " nights, " + season + " season:";
+        String answer = renderQuoteDetails(quotes, heading, adults, childrenAges, language);
+        OptionalInt minimumStay = minimumHighSeasonStay(accommodation);
+        if (season == CatalogSeason.ALTA
+                && minimumStay.isPresent()
+                && nights < minimumStay.orElseThrow()) {
+            answer += spanish
+                    ? "\n\nAviso: " + minimumStay.orElseThrow()
+                    + " noches es la estancia mínima en temporada alta; este importe es orientativo "
+                    + "y una estancia de " + nights + " noches no cumpliría esa condición."
+                    : "\n\nNotice: " + minimumStay.orElseThrow()
+                    + " nights is the minimum stay in high season; this amount is indicative and a "
+                    + nights + "-night stay would not meet that condition.";
+        }
+        return answer;
+    }
+
+    private String renderQuoteDetails(
+            List<PriceQuote> quotes,
+            String heading,
+            Integer adults,
+            List<Integer> childrenAges,
+            Locale language) {
+        boolean spanish = isSpanish(language);
+        StringBuilder answer = new StringBuilder(heading);
         for (PriceQuote quote : quotes) {
             answer.append("\n\n").append(quote.unitName()).append(':');
             for (SeasonQuote season : quote.seasonQuotes()) {
@@ -307,6 +497,100 @@ public final class PriceCalculationUseCase {
         return answer.toString();
     }
 
+    private String missingSeasonAnswer(int nights, AccommodationId accommodation, Locale language) {
+        boolean spanish = isSpanish(language);
+        String answer = spanish
+                ? "Para calcular el precio final de " + nights
+                + " noches necesito las fechas de entrada y salida o que me indiques la temporada "
+                + "(alta, media, baja o especial). Las tarifas de "
+                + accommodationLabel(accommodation, language) + " varían según la temporada."
+                : "To calculate the final price for " + nights
+                + " nights, I need the check-in and check-out dates or the season "
+                + "(high, mid, low, or special). The rates for the "
+                + accommodationLabel(accommodation, language) + " vary by season.";
+        OptionalInt minimumStay = minimumHighSeasonStay(accommodation);
+        if (minimumStay.isPresent()) {
+            answer += spanish
+                    ? " En temporada alta, la estancia mínima es de "
+                    + minimumStay.orElseThrow() + " noches."
+                    : " In high season, the minimum stay is "
+                    + minimumStay.orElseThrow() + " nights.";
+        }
+        return answer;
+    }
+
+    private OptionalInt minimumHighSeasonStay(AccommodationId accommodation) {
+        var catalog = propertyCatalog.findGuestInformation(accommodation);
+        if (catalog == null || catalog.isEmpty()) {
+            return OptionalInt.empty();
+        }
+        for (var fact : catalog.orElseThrow().facts()) {
+            if (!"minimum_stay_high_season".equals(fact.key())) {
+                continue;
+            }
+            Matcher matcher = POSITIVE_INTEGER_PATTERN.matcher(fact.content(Locale.ENGLISH));
+            if (matcher.find()) {
+                return OptionalInt.of(Integer.parseInt(matcher.group(1)));
+            }
+        }
+        return OptionalInt.empty();
+    }
+
+    private SourceAttribution catalogSource(Locale language) {
+        return new SourceAttribution(
+                SourceType.PROPERTY_CATALOG,
+                isSpanish(language) ? "Catálogo de alojamientos" : "Accommodation catalog",
+                null);
+    }
+
+    private OptionalInt extractNights(String question) {
+        if (question == null || question.isBlank()) {
+            return OptionalInt.empty();
+        }
+        Matcher matcher = NIGHTS_PATTERN.matcher(normalize(question));
+        if (!matcher.find()) {
+            return OptionalInt.empty();
+        }
+        int nights = Integer.parseInt(matcher.group(1));
+        return nights > 0 ? OptionalInt.of(nights) : OptionalInt.empty();
+    }
+
+    private Optional<CatalogSeason> extractSeason(String question) {
+        if (question == null || question.isBlank()) {
+            return Optional.empty();
+        }
+        String normalized = normalize(question);
+        if (containsToken(normalized, "temporada alta")
+                || containsToken(normalized, "high season")
+                || containsToken(normalized, "alta")) {
+            return Optional.of(CatalogSeason.ALTA);
+        }
+        if (containsToken(normalized, "temporada media")
+                || containsToken(normalized, "mid season")
+                || containsToken(normalized, "medium season")
+                || containsToken(normalized, "media")) {
+            return Optional.of(CatalogSeason.MEDIA);
+        }
+        if (containsToken(normalized, "temporada baja")
+                || containsToken(normalized, "low season")
+                || containsToken(normalized, "baja")) {
+            return Optional.of(CatalogSeason.BAJA);
+        }
+        if (containsToken(normalized, "temporada especial")
+                || containsToken(normalized, "special season")
+                || containsToken(normalized, "especial")) {
+            return Optional.of(CatalogSeason.ESPECIAL);
+        }
+        return Optional.empty();
+    }
+
+    private String accommodationLabel(AccommodationId accommodation, Locale language) {
+        if (isSpanish(language)) {
+            return accommodation == AccommodationId.HOTEL_RURAL ? "la habitación solicitada" : "el apartamento";
+        }
+        return accommodation == AccommodationId.HOTEL_RURAL ? "the requested room" : "the apartment";
+    }
+
     private int guestCount(Integer adults, List<Integer> childrenAges) {
         return (adults == null ? 0 : adults) + childrenAges.size();
     }
@@ -319,7 +603,8 @@ public final class PriceCalculationUseCase {
         return List.of(
                 "precio", "precios", "tarifa", "tarifas", "coste", "costes",
                 "cuanto cuesta", "cuanto cuestan", "price", "prices", "rate", "rates",
-                "cost", "iva", "vat", "impuesto", "importe")
+                "cuanto me cuesta", "cuanto me cuestan", "how much", "cost", "iva",
+                "vat", "impuesto", "importe", "importe total", "precio final", "total")
                 .stream()
                 .anyMatch(term -> containsToken(normalized, term));
     }
@@ -329,6 +614,9 @@ public final class PriceCalculationUseCase {
             return false;
         }
         String normalized = normalize(question);
+        if (isMinimumStayQuestion(normalized)) {
+            return false;
+        }
         return (normalized.contains("ir a ")
                 || normalized.contains("queremos ")
                 || normalized.contains("vamos ")
@@ -337,8 +625,14 @@ public final class PriceCalculationUseCase {
                 || normalized.contains("go to ")
                 || containsExtraBed(normalized))
                 && (normalized.matches(".*\\b\\d{1,2}\\b.*")
+                || normalized.matches(".*\\b\\d{1,2}\\s+(?:noche|noches|night|nights)\\b.*")
                 || normalized.contains("fecha")
                 || normalized.contains("date"));
+    }
+
+    private boolean isMinimumStayQuestion(String normalized) {
+        return normalized.contains("estancia minima")
+                || normalized.contains("minimum stay");
     }
 
     private boolean containsExtraBed(String question) {
@@ -349,6 +643,7 @@ public final class PriceCalculationUseCase {
         return normalized.contains("cama supletoria")
                 || normalized.contains("cama extra")
                 || normalized.contains("cama adicional")
+                || normalized.contains("supletoria")
                 || normalized.contains("extra bed")
                 || normalized.contains("additional bed")
                 || normalized.contains("rollaway bed");
