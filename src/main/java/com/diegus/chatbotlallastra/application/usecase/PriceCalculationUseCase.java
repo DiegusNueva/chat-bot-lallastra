@@ -79,25 +79,8 @@ public final class PriceCalculationUseCase {
             if (nights.isEmpty()) {
                 return Optional.empty();
             }
-            Optional<CatalogSeason> requestedSeason = extractSeason(question);
-            if (requestedSeason.isEmpty()) {
-                return Optional.of(new GuestReply(
-                        missingSeasonAnswer(nights.orElseThrow(), accommodation, language),
-                        List.of(catalogSource(language)),
-                        true,
-                        false));
-            }
-            CatalogSeason season = requestedSeason.orElseThrow();
-            List<PriceQuote> quotes = selectQuotesForSeason(
-                    question, accommodation, nights.orElseThrow(), season,
-                    adults, safeChildrenAges, extraBedRequested);
-            if (quotes.isEmpty()) {
-                return Optional.empty();
-            }
             return Optional.of(new GuestReply(
-                    renderSeasonAnswer(
-                            quotes, nights.orElseThrow(), season, accommodation,
-                            adults, safeChildrenAges, language),
+                    missingDatesAnswer(nights.orElseThrow(), accommodation, language),
                     List.of(catalogSource(language)),
                     true,
                     false));
@@ -110,7 +93,9 @@ public final class PriceCalculationUseCase {
         }
 
         return Optional.of(new GuestReply(
-                renderAnswer(quotes, checkIn, checkOut, adults, safeChildrenAges, language),
+                renderAnswer(
+                        quotes, checkIn, checkOut, accommodation,
+                        adults, safeChildrenAges, language),
                 List.of(catalogSource(language)),
                 true,
                 false));
@@ -169,59 +154,6 @@ public final class PriceCalculationUseCase {
         return quotes;
     }
 
-    private List<PriceQuote> selectQuotesForSeason(
-            String question,
-            AccommodationId accommodation,
-            int nights,
-            CatalogSeason season,
-            Integer adults,
-            List<Integer> childrenAges,
-            boolean extraBedRequested) {
-        List<CatalogApartment> apartments = propertyCatalog.findApartments(AccommodationId.APARTAMENTOS);
-        List<CatalogRoom> rooms = propertyCatalog.findRooms(AccommodationId.HOTEL_RURAL);
-        String normalizedQuestion = normalize(question);
-
-        List<CatalogApartment> matchingApartments = apartments.stream()
-                .filter(apartment -> containsToken(normalizedQuestion, normalize(apartment.name())))
-                .toList();
-        List<CatalogRoom> matchingRooms = rooms.stream()
-                .filter(room -> containsToken(normalizedQuestion, normalize(room.name())))
-                .toList();
-
-        List<PriceQuote> quotes = new ArrayList<>();
-        if (!matchingApartments.isEmpty()) {
-            matchingApartments.stream()
-                    .map(apartment -> calculateApartmentForSeason(
-                            apartment, nights, season, adults, childrenAges, extraBedRequested))
-                    .flatMap(Optional::stream)
-                    .forEach(quotes::add);
-            return quotes;
-        }
-        if (!matchingRooms.isEmpty()) {
-            matchingRooms.stream()
-                    .map(room -> calculateRoomForSeason(
-                            room, nights, season, adults, childrenAges, extraBedRequested))
-                    .flatMap(Optional::stream)
-                    .forEach(quotes::add);
-            return quotes;
-        }
-
-        if (accommodation == AccommodationId.APARTAMENTOS) {
-            apartments.stream()
-                    .map(apartment -> calculateApartmentForSeason(
-                            apartment, nights, season, adults, childrenAges, extraBedRequested))
-                    .flatMap(Optional::stream)
-                    .forEach(quotes::add);
-        } else if (accommodation == AccommodationId.HOTEL_RURAL) {
-            rooms.stream()
-                    .map(room -> calculateRoomForSeason(
-                            room, nights, season, adults, childrenAges, extraBedRequested))
-                    .flatMap(Optional::stream)
-                    .forEach(quotes::add);
-        }
-        return quotes;
-    }
-
     private Optional<PriceQuote> calculateApartment(
             CatalogApartment apartment,
             LocalDate checkIn,
@@ -250,38 +182,6 @@ public final class PriceCalculationUseCase {
             SeasonalApartmentRate seasonalRate = rate.orElseThrow();
             dailyPrices.add(new DailyPrice(
                     season.orElseThrow(),
-                    seasonalRate.nightlyPrice(),
-                    occupancySupplement,
-                    extraBedRequested ? seasonalRate.extraBedSupplement() : ZERO));
-        }
-        return Optional.of(toQuote(apartment.name(), dailyPrices));
-    }
-
-    private Optional<PriceQuote> calculateApartmentForSeason(
-            CatalogApartment apartment,
-            int nights,
-            CatalogSeason season,
-            Integer adults,
-            List<Integer> childrenAges,
-            boolean extraBedRequested) {
-        if (!isValidApartmentOccupancy(apartment, adults, childrenAges, extraBedRequested)) {
-            return Optional.empty();
-        }
-        Optional<SeasonalApartmentRate> rate = apartment.rates().stream()
-                .filter(candidate -> candidate.season() == season)
-                .findFirst();
-        if (rate.isEmpty()) {
-            return Optional.empty();
-        }
-
-        int guests = guestCount(adults, childrenAges);
-        BigDecimal occupancySupplement = guests >= 4
-                ? apartment.fourGuestSupplement() : ZERO;
-        SeasonalApartmentRate seasonalRate = rate.orElseThrow();
-        List<DailyPrice> dailyPrices = new ArrayList<>(nights);
-        for (int night = 0; night < nights; night++) {
-            dailyPrices.add(new DailyPrice(
-                    season,
                     seasonalRate.nightlyPrice(),
                     occupancySupplement,
                     extraBedRequested ? seasonalRate.extraBedSupplement() : ZERO));
@@ -318,41 +218,6 @@ public final class PriceCalculationUseCase {
             }
             dailyPrices.add(new DailyPrice(
                     season.orElseThrow(), rate.orElseThrow().basePrice(), ZERO, supplement));
-        }
-        return Optional.of(toQuote(room.name(), dailyPrices));
-    }
-
-    private Optional<PriceQuote> calculateRoomForSeason(
-            CatalogRoom room,
-            int nights,
-            CatalogSeason season,
-            Integer adults,
-            List<Integer> childrenAges,
-            boolean extraBedRequested) {
-        Optional<SeasonalRoomRate> rate = room.rates().stream()
-                .filter(candidate -> candidate.season() == season)
-                .findFirst();
-        if (rate.isEmpty()) {
-            return Optional.empty();
-        }
-
-        int guests = guestCount(adults, childrenAges);
-        BigDecimal supplement = ZERO;
-        if (extraBedRequested || guests > 2) {
-            if (guests > 3 || !room.permitsExtraBed()) {
-                return Optional.empty();
-            }
-            supplement = rate.orElseThrow().extraBedSupplement();
-        }
-
-        SeasonalRoomRate seasonalRate = rate.orElseThrow();
-        List<DailyPrice> dailyPrices = new ArrayList<>(nights);
-        for (int night = 0; night < nights; night++) {
-            dailyPrices.add(new DailyPrice(
-                    season,
-                    seasonalRate.basePrice(),
-                    ZERO,
-                    supplement));
         }
         return Optional.of(toQuote(room.name(), dailyPrices));
     }
@@ -403,6 +268,7 @@ public final class PriceCalculationUseCase {
             List<PriceQuote> quotes,
             LocalDate checkIn,
             LocalDate checkOut,
+            AccommodationId accommodation,
             Integer adults,
             List<Integer> childrenAges,
             Locale language) {
@@ -413,35 +279,26 @@ public final class PriceCalculationUseCase {
                 + " (" + nights + " noches):"
                 : "Estimated calculation for " + formatDate(checkIn) + " to " + formatDate(checkOut)
                 + " (" + nights + " nights):";
-        return renderQuoteDetails(quotes, heading, adults, childrenAges, language);
-    }
-
-    private String renderSeasonAnswer(
-            List<PriceQuote> quotes,
-            int nights,
-            CatalogSeason season,
-            AccommodationId accommodation,
-            Integer adults,
-            List<Integer> childrenAges,
-            Locale language) {
-        boolean spanish = isSpanish(language);
-        String heading = spanish
-                ? "Cálculo orientativo para " + nights + " noches, temporada " + season + ":"
-                : "Estimated calculation for " + nights + " nights, " + season + " season:";
         String answer = renderQuoteDetails(quotes, heading, adults, childrenAges, language);
-        OptionalInt minimumStay = minimumHighSeasonStay(accommodation);
-        if (season == CatalogSeason.ALTA
-                && minimumStay.isPresent()
-                && nights < minimumStay.orElseThrow()) {
-            answer += spanish
-                    ? "\n\nAviso: " + minimumStay.orElseThrow()
-                    + " noches es la estancia mínima en temporada alta; este importe es orientativo "
-                    + "y una estancia de " + nights + " noches no cumpliría esa condición."
-                    : "\n\nNotice: " + minimumStay.orElseThrow()
-                    + " nights is the minimum stay in high season; this amount is indicative and a "
-                    + nights + "-night stay would not meet that condition.";
+        if (containsSeason(quotes, CatalogSeason.ALTA)) {
+            OptionalInt minimumStay = minimumHighSeasonStay(accommodation);
+            if (minimumStay.isPresent() && nights < minimumStay.orElseThrow()) {
+                answer += spanish
+                        ? "\n\nAviso: " + minimumStay.orElseThrow()
+                        + " noches es la estancia mínima en temporada alta; este importe es orientativo "
+                        + "y una estancia de " + nights + " noches no cumpliría esa condición."
+                        : "\n\nNotice: " + minimumStay.orElseThrow()
+                        + " nights is the minimum stay in high season; this amount is indicative and a "
+                        + nights + "-night stay would not meet that condition.";
+            }
         }
         return answer;
+    }
+
+    private boolean containsSeason(List<PriceQuote> quotes, CatalogSeason season) {
+        return quotes.stream()
+                .flatMap(quote -> quote.seasonQuotes().stream())
+                .anyMatch(seasonQuote -> seasonQuote.season() == season);
     }
 
     private String renderQuoteDetails(
@@ -497,17 +354,17 @@ public final class PriceCalculationUseCase {
         return answer.toString();
     }
 
-    private String missingSeasonAnswer(int nights, AccommodationId accommodation, Locale language) {
+    private String missingDatesAnswer(int nights, AccommodationId accommodation, Locale language) {
         boolean spanish = isSpanish(language);
         String answer = spanish
                 ? "Para calcular el precio final de " + nights
-                + " noches necesito las fechas de entrada y salida o que me indiques la temporada "
-                + "(alta, media, baja o especial). Las tarifas de "
-                + accommodationLabel(accommodation, language) + " varían según la temporada."
+                + " noches necesito las fechas de entrada y salida. La temporada se calculará "
+                + "automáticamente a partir del calendario del catálogo para "
+                + accommodationLabel(accommodation, language) + "."
                 : "To calculate the final price for " + nights
-                + " nights, I need the check-in and check-out dates or the season "
-                + "(high, mid, low, or special). The rates for the "
-                + accommodationLabel(accommodation, language) + " vary by season.";
+                + " nights, I need the check-in and check-out dates. The applicable season will be "
+                + "calculated automatically from the catalog calendar for the "
+                + accommodationLabel(accommodation, language) + ".";
         OptionalInt minimumStay = minimumHighSeasonStay(accommodation);
         if (minimumStay.isPresent()) {
             answer += spanish
@@ -553,35 +410,6 @@ public final class PriceCalculationUseCase {
         }
         int nights = Integer.parseInt(matcher.group(1));
         return nights > 0 ? OptionalInt.of(nights) : OptionalInt.empty();
-    }
-
-    private Optional<CatalogSeason> extractSeason(String question) {
-        if (question == null || question.isBlank()) {
-            return Optional.empty();
-        }
-        String normalized = normalize(question);
-        if (containsToken(normalized, "temporada alta")
-                || containsToken(normalized, "high season")
-                || containsToken(normalized, "alta")) {
-            return Optional.of(CatalogSeason.ALTA);
-        }
-        if (containsToken(normalized, "temporada media")
-                || containsToken(normalized, "mid season")
-                || containsToken(normalized, "medium season")
-                || containsToken(normalized, "media")) {
-            return Optional.of(CatalogSeason.MEDIA);
-        }
-        if (containsToken(normalized, "temporada baja")
-                || containsToken(normalized, "low season")
-                || containsToken(normalized, "baja")) {
-            return Optional.of(CatalogSeason.BAJA);
-        }
-        if (containsToken(normalized, "temporada especial")
-                || containsToken(normalized, "special season")
-                || containsToken(normalized, "especial")) {
-            return Optional.of(CatalogSeason.ESPECIAL);
-        }
-        return Optional.empty();
     }
 
     private String accommodationLabel(AccommodationId accommodation, Locale language) {

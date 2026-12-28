@@ -157,7 +157,7 @@ class PriceCalculationUseCaseTest {
     }
 
     @Test
-    void calculatesRoomDurationUsingExplicitSeasonAndIncludesFinalVat() {
+    void calculatesRoomDurationFromDatesAndConfiguredSeasonIncludesFinalVat() {
         PropertyCatalogPort catalog = mock(PropertyCatalogPort.class);
         when(catalog.findApartments(AccommodationId.APARTAMENTOS)).thenReturn(List.of());
         when(catalog.findRooms(AccommodationId.HOTEL_RURAL)).thenReturn(List.of(
@@ -171,13 +171,14 @@ class PriceCalculationUseCaseTest {
                                 CatalogSeason.ALTA,
                                 new BigDecimal("90.00"),
                                 new BigDecimal("25.00"))))));
+        when(catalog.findSeason(any(LocalDate.class))).thenReturn(Optional.of(CatalogSeason.ALTA));
 
         var reply = new PriceCalculationUseCase(catalog, new BigDecimal("0.10")).answer(
-                "Quiero saber cuánto me cuestan 3 noches en temporada alta con una supletoria "
+                "Quiero saber cuánto me cuestan 3 noches con una supletoria "
                         + "en la habitación amarilla",
                 AccommodationId.HOTEL_RURAL,
-                null,
-                null,
+                LocalDate.of(2027, 8, 10),
+                LocalDate.of(2027, 8, 13),
                 null,
                 List.of(),
                 Locale.forLanguageTag("es"));
@@ -193,12 +194,13 @@ class PriceCalculationUseCaseTest {
     }
 
     @Test
-    void explainsThatDatesOrSeasonAreRequiredForDurationOnlyPriceQuestions() {
+    void explainsThatDatesAreRequiredForDurationOnlyPriceQuestions() {
         PropertyCatalogPort catalog = mock(PropertyCatalogPort.class);
         when(catalog.findGuestInformation(AccommodationId.HOTEL_RURAL)).thenReturn(Optional.empty());
 
         var reply = new PriceCalculationUseCase(catalog, new BigDecimal("0.10")).answer(
-                "Quiero saber cuánto me cuestan 3 noches con una supletoria en la habitación amarilla",
+                "Quiero saber cuánto me cuestan 3 noches en temporada alta con una supletoria "
+                        + "en la habitación amarilla",
                 AccommodationId.HOTEL_RURAL,
                 null,
                 null,
@@ -208,7 +210,7 @@ class PriceCalculationUseCaseTest {
 
         assertThat(reply).isPresent();
         assertThat(reply.orElseThrow().answer())
-                .contains("fechas de entrada y salida", "temporada")
+                .contains("fechas de entrada y salida", "calculará automáticamente")
                 .doesNotContain("Total sin IVA");
     }
 
@@ -244,13 +246,14 @@ class PriceCalculationUseCaseTest {
                                 "The minimum stay in high season is 4 nights.",
                                 1)),
                         List.of())));
+        when(catalog.findSeason(any(LocalDate.class))).thenReturn(Optional.of(CatalogSeason.ALTA));
 
         var reply = new PriceCalculationUseCase(catalog, new BigDecimal("0.10")).answer(
-                "Quiero saber cuánto me cuestan 3 noches en temporada alta con una supletoria "
+                "Quiero saber cuánto me cuestan 3 noches con una supletoria "
                         + "en la habitación amarilla",
                 AccommodationId.HOTEL_RURAL,
-                null,
-                null,
+                LocalDate.of(2027, 8, 10),
+                LocalDate.of(2027, 8, 13),
                 null,
                 List.of(),
                 Locale.forLanguageTag("es"));

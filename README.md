@@ -76,11 +76,12 @@ and the final price including VAT. A complete request such as “Queremos ir a L
 3 de agosto al 17 con una cama supletoria” infers the next upcoming year when it is omitted
 and keeps the extra-bed supplement separate in the calculation.
 
-Requests expressed only as a number of nights are also supported when the season is stated,
-for example “¿Cuánto me cuestan 3 noches en temporada alta con una supletoria en la habitación
-Amarilla?”. The response includes the subtotal without VAT, VAT and final price, and warns when
-the requested duration does not meet the catalog minimum stay. If neither dates nor season are
-provided, the assistant asks for that missing information instead of choosing a tariff arbitrarily.
+Requests expressed only as a number of nights require check-in and check-out dates so the backend
+can resolve each night's season from the configured database calendar. The guest does not need to
+state the season: Spring Boot applies the matching catalog rates automatically, returns the
+subtotal without VAT, VAT and final price, and warns when the requested duration does not meet the
+catalog minimum stay. If the dates are missing, the assistant asks for them instead of choosing a
+tariff arbitrarily.
 
 ### Active catalog inventory (V12/V13)
 
